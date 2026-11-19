@@ -55,6 +55,8 @@ Security notes проекта «Бухта».
 - `audit_log` append-only защищен database trigger-ом от обычных runtime `UPDATE` и `DELETE`; тестовый cleanup использует явный session flag.
 - Production deploy использует один публичный HTTPS origin `buhta-crm.ru` через Caddy. Наружу открываются только `80/tcp`, `443/tcp` и SSH; Postgres не публикуется.
 - Production secrets хранятся в GitHub Environment Secrets и `/opt/buhta/.env.production` на сервере с правами `600`; значения production env не коммитятся.
+- GitHub Actions проверяет сохраненный публичный SSH-ключ VPS из Environment Secret `PRODUCTION_KNOWN_HOSTS` при каждом production deploy. При переносе на другой VPS этот секрет обновляют вместе с адресом и ключом доступа workflow.
+- Каталог `migration-data/` исключен из Git и Docker build context. Дампы передаются на VPS отдельно по SSH.
 
 ## 4. Policy Layer Direction
 

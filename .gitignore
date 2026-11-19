@@ -11,6 +11,7 @@ apps/web/next-env.d.ts
 apps/api/src/generated/
 *.tsbuildinfo
 .env
+/migration-data/
 
 # Local agent/browser artifacts
 .agents/

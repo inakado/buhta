@@ -141,12 +141,15 @@ jobs:
         env:
           PRODUCTION_HOST: ${{ secrets.PRODUCTION_HOST }}
           PRODUCTION_SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+          PRODUCTION_KNOWN_HOSTS: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
         run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
+          install -d -m 700 ~/.ssh
+          umask 077
           printf '%s\n' "$PRODUCTION_SSH_KEY" > ~/.ssh/buhta_production
-          chmod 600 ~/.ssh/buhta_production
-          ssh-keyscan -H "$PRODUCTION_HOST" >> ~/.ssh/known_hosts
+          printf '%s\n' "$PRODUCTION_KNOWN_HOSTS" > ~/.ssh/buhta_known_hosts
+          ssh-keygen -F "$PRODUCTION_HOST" -f ~/.ssh/buhta_known_hosts >/dev/null
+          printf 'Host %s\n  StrictHostKeyChecking yes\n  UserKnownHostsFile ~/.ssh/buhta_known_hosts\n' \
+            "$PRODUCTION_HOST" >> ~/.ssh/config
 
       - name: Sync deploy files
         env:
