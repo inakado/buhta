@@ -15,6 +15,17 @@ import {
 	updateDirectAccountingSale,
 } from "../../lib/api-client";
 
+const salaryVisibility = vi.hoisted(() => ({ override: undefined as boolean | undefined }));
+
+vi.mock("../../lib/direct-accounting-visibility", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../../lib/direct-accounting-visibility")>();
+	return {
+		get DIRECT_ACCOUNTING_SALARY_VISIBLE() {
+			return salaryVisibility.override ?? actual.DIRECT_ACCOUNTING_SALARY_VISIBLE;
+		},
+	};
+});
+
 vi.mock("../../lib/api-client", () => ({
 	createDirectAccountingExpense: vi.fn(),
 	createDirectAccountingReceipt: vi.fn(),
@@ -104,6 +115,7 @@ const salary = {
 };
 
 afterEach(() => {
+	salaryVisibility.override = undefined;
 	vi.clearAllMocks();
 });
 
@@ -114,6 +126,7 @@ describe("DirectAccountingHome", () => {
 		vi.mocked(updateDirectAccountingSale).mockResolvedValue({ sale: { ...saleResponse, unitPriceCents: 130_000 } });
 
 		renderHome();
+		fireEvent.change(screen.getByLabelText("Наименование"), { target: { value: "Черновик продажи" } });
 		fireEvent.click(await screen.findByRole("button", { name: /Икра кеты/ }));
 		expect(screen.getByText("Исправление продажи")).toBeTruthy();
 		await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Наименование")));
@@ -129,31 +142,51 @@ describe("DirectAccountingHome", () => {
 				unitPriceCents: 130_000,
 			});
 		});
+		expect(await screen.findByText("Запись обновлена")).toBeTruthy();
+		expect(screen.getByDisplayValue("Черновик продажи")).toBeTruthy();
 	});
 
 	it("creates a decimal-kilogram sale", async () => {
 		vi.mocked(listDirectAccountingEntries).mockResolvedValue({ entries: [] });
 		vi.mocked(listDirectAccountingSuggestions).mockResolvedValue({ suggestions: [] });
-		vi.mocked(createDirectAccountingSale).mockResolvedValue({ sale: saleResponse });
+		vi.mocked(createDirectAccountingSale).mockImplementation(async (input) => ({
+			sale: { ...saleResponse, ...input, totalCents: Math.round(input.quantityKg * input.unitPriceCents) },
+		}));
 
 		renderHome();
 		fireEvent.change(screen.getByLabelText("Наименование"), { target: { value: "Икра кеты" } });
 		fireEvent.change(screen.getByLabelText("Количество, кг"), { target: { value: "2,5" } });
-		fireEvent.change(screen.getByLabelText("Цена за кг, ₽"), { target: { value: "1200" } });
+		const price = screen.getByLabelText("Цена за кг, ₽");
+		fireEvent.change(price, { target: { value: "13 50" } });
+		fireEvent.click(screen.getByRole("button", { name: "Добавить продажу" }));
+		const error = screen.getByRole("alert");
+		expect(error.textContent).toContain("Введите цену");
+		expect(price.getAttribute("aria-describedby")).toBe(error.id);
+		expect(document.activeElement).toBe(price);
+		expect(createDirectAccountingSale).not.toHaveBeenCalled();
+
+		fireEvent.change(price, { target: { value: "13 500,16" } });
+		expect(screen.queryByRole("alert")).toBeNull();
+		expect(screen.getByText("33\u00a0750,40\u00a0₽", { normalizer: (text) => text })).toBeTruthy();
 		fireEvent.click(screen.getByRole("button", { name: "Добавить продажу" }));
 
 		await waitFor(() => {
 			expect(createDirectAccountingSale).toHaveBeenCalledWith(expect.objectContaining({
 				productName: "Икра кеты",
 				quantityKg: 2.5,
-				unitPriceCents: 120_000,
+				unitPriceCents: 1_350_016,
 			}));
 		});
 		expect(deleteDirectAccountingSale).not.toHaveBeenCalled();
+		expect(await screen.findByText("Продажа добавлена")).toBeTruthy();
+		expect(screen.getByRole("button", { name: "30 дней" }).getAttribute("aria-pressed")).toBe("true");
+		expect(screen.queryByRole("button", { name: "Показать запись" })).toBeNull();
 	});
 
 	it("creates a backdated receipt without asking for a price", async () => {
-		vi.mocked(listDirectAccountingEntries).mockResolvedValue({ entries: [] });
+		vi.mocked(listDirectAccountingEntries).mockImplementation(async (query) => ({
+			entries: query.dateFrom === receipt.occurredOn ? [receipt] : [],
+		}));
 		vi.mocked(listDirectAccountingSuggestions).mockResolvedValue({ suggestions: [] });
 		vi.mocked(createDirectAccountingReceipt).mockResolvedValue({ receipt: {
 			id: "receipt1",
@@ -165,9 +198,11 @@ describe("DirectAccountingHome", () => {
 		} });
 
 		renderHome();
+		fireEvent.click(screen.getByRole("button", { name: "Сегодня" }));
 		fireEvent.click(screen.getByRole("button", { name: "Приход" }));
 		expect(screen.queryByLabelText("Цена за кг, ₽")).toBeNull();
 		fireEvent.change(screen.getByLabelText("Наименование"), { target: { value: "Икра кеты" } });
+		const today = (screen.getByLabelText("Дата") as HTMLInputElement).value;
 		fireEvent.change(screen.getByLabelText("Дата"), { target: { value: "2026-09-03" } });
 		expect(screen.getByText("03.09.2026")).toBeTruthy();
 		fireEvent.change(screen.getByLabelText("Количество, кг"), { target: { value: "300" } });
@@ -178,6 +213,32 @@ describe("DirectAccountingHome", () => {
 			receivedOn: "2026-09-03",
 			quantityKg: 300,
 		}));
+		const showSaved = await screen.findByRole("button", { name: "Показать запись" });
+		await waitFor(() => expect(showSaved).toHaveProperty("disabled", false));
+		expect(screen.getByRole("button", { name: "Сегодня" }).getAttribute("aria-pressed")).toBe("true");
+		expect(screen.getByLabelText("Дата")).toHaveProperty("value", today);
+		fireEvent.click(showSaved);
+		const row = await screen.findByRole("button", { name: /Приход кеты/ });
+		expect(document.activeElement).toBe(row);
+	});
+
+	it("keeps independent drafts when switching operation types", async () => {
+		vi.mocked(listDirectAccountingEntries).mockResolvedValue({ entries: [] });
+		vi.mocked(listDirectAccountingSuggestions).mockResolvedValue({ suggestions: [] });
+
+		renderHome();
+		fireEvent.change(screen.getByLabelText("Наименование"), { target: { value: "Икра кеты" } });
+		fireEvent.change(screen.getByLabelText("Количество, кг"), { target: { value: "2,5" } });
+		fireEvent.change(screen.getByLabelText("Цена за кг, ₽"), { target: { value: "13 500" } });
+		fireEvent.click(screen.getByRole("button", { name: "Приход" }));
+		expect(screen.getByLabelText("Наименование")).toHaveProperty("value", "");
+		fireEvent.change(screen.getByLabelText("Наименование"), { target: { value: "Икра горбуши" } });
+		fireEvent.click(screen.getByRole("button", { name: "Продажа" }));
+		expect(screen.getByLabelText("Наименование")).toHaveProperty("value", "Икра кеты");
+		expect(screen.getByLabelText("Количество, кг")).toHaveProperty("value", "2,5");
+		expect(screen.getByLabelText("Цена за кг, ₽")).toHaveProperty("value", "13 500");
+		fireEvent.click(screen.getByRole("button", { name: "Приход" }));
+		expect(screen.getByLabelText("Наименование")).toHaveProperty("value", "Икра горбуши");
 	});
 
 	it("filters the ledger and names it by the selected operation type", async () => {
@@ -185,19 +246,23 @@ describe("DirectAccountingHome", () => {
 		vi.mocked(listDirectAccountingSuggestions).mockResolvedValue({ suggestions: [] });
 
 		renderHome();
-		expect(await screen.findByText("Продажи за 30 дней")).toBeTruthy();
-		expect(await screen.findByText("1 операция")).toBeTruthy();
+		expect(await screen.findByRole("heading", { name: "Продажи" })).toBeTruthy();
+		const totalLabel = await screen.findByText("Итого ·");
+		const saleRow = screen.getByRole("button", { name: /Икра кеты/ });
+		expect(totalLabel.textContent).toBe("Итого · 1 операция");
+		expect(totalLabel.compareDocumentPosition(saleRow)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 		expect(screen.queryByText(receipt.productName)).toBeNull();
 
 		fireEvent.click(screen.getByRole("button", { name: "Приход" }));
-		expect(screen.getByText("Приходы за 30 дней")).toBeTruthy();
+		expect(screen.getByRole("heading", { name: "Приходы" })).toBeTruthy();
 		expect(screen.getByText("Новый приход")).toBeTruthy();
 		expect(screen.getByText("1 операция")).toBeTruthy();
 		expect(screen.getByText(receipt.productName)).toBeTruthy();
+		expect(screen.getByText("300 кг")).toBeTruthy();
 		expect(screen.queryByText(sale.productName)).toBeNull();
 
 		fireEvent.click(screen.getByRole("button", { name: "Затраты" }));
-		expect(screen.getByText("Затраты за 30 дней")).toBeTruthy();
+		expect(screen.getByRole("heading", { name: "Затраты" })).toBeTruthy();
 		expect(screen.getByText("Новая затрата")).toBeTruthy();
 		expect(screen.getByText("1 операция")).toBeTruthy();
 		expect(screen.getByText(expense.name)).toBeTruthy();
@@ -205,14 +270,11 @@ describe("DirectAccountingHome", () => {
 		expect(screen.queryByLabelText("Количество, кг")).toBeNull();
 		expect(screen.queryByLabelText("Цена за кг, ₽")).toBeNull();
 
-		fireEvent.click(screen.getByRole("button", { name: "Зарплата" }));
-		expect(screen.getByText("Зарплаты за 30 дней")).toBeTruthy();
-		expect(screen.getByText("Новая зарплата")).toBeTruthy();
-		expect(screen.getByText(salary.employeeName)).toBeTruthy();
-		expect(screen.getByLabelText("Имя и фамилия")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Зарплата" })).toBeNull();
+		expect(screen.queryByText(salary.employeeName)).toBeNull();
 
 		fireEvent.click(screen.getByRole("button", { name: "Передача" }));
-		expect(screen.getByText("Передачи за 30 дней")).toBeTruthy();
+		expect(screen.getByRole("heading", { name: "Передачи" })).toBeTruthy();
 		expect(screen.getByText("Новая передача средств")).toBeTruthy();
 		expect(screen.getByText("1 операция")).toBeTruthy();
 		expect(screen.getByText(transfer.comment)).toBeTruthy();
@@ -229,7 +291,7 @@ describe("DirectAccountingHome", () => {
 		renderHome();
 		fireEvent.click(screen.getByRole("button", { name: "Всего" }));
 
-		expect(await screen.findByText("Продажи за всё время")).toBeTruthy();
+		expect(await screen.findByRole("heading", { name: "Продажи" })).toBeTruthy();
 		expect(screen.getByRole("button", { name: /Все даты/ })).toBeTruthy();
 		await waitFor(() => expect(listDirectAccountingEntries).toHaveBeenCalledWith({ all: true }));
 	});
@@ -287,6 +349,7 @@ describe("DirectAccountingHome", () => {
 	});
 
 	it("previews and saves salary from period revenue", async () => {
+		salaryVisibility.override = true;
 		vi.mocked(listDirectAccountingEntries).mockResolvedValue({ entries: [] });
 		vi.mocked(listDirectAccountingSuggestions).mockResolvedValue({ suggestions: [] });
 		vi.mocked(getDirectAccountingStatistics).mockResolvedValue({ selection: { revenueCents: 1_000_000 } } as never);

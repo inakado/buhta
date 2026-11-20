@@ -203,16 +203,9 @@ function BottomNav({
 		&& actor.permissions.includes("distributor.sale.create")
 		? [{ id: "sales-history", label: "История", icon: History }]
 		: [];
-	const directorStockItem: BottomNavItem[] = actor.role === "director"
-		&& (actor.permissions.includes("distributor.stock.read") || actor.permissions.includes("courier.stock.read"))
-		? [{ id: "stock", label: "Остатки", icon: Box }]
-		: [];
-	const directorMoreItem: BottomNavItem[] = actor.role === "director"
-		? [{ id: "more", label: "Еще", icon: MoreHorizontal }]
-		: [];
 	const directAccountingItem: BottomNavItem[] = actor.role === "director"
 		&& actor.permissions.includes("direct_accounting.manage")
-		? [{ id: "direct-accounting", label: "Прямой учет", icon: NotebookPen }]
+		? [{ id: "direct-accounting", label: "Учёт", icon: NotebookPen }]
 		: [];
 	const commercialMoreItem: BottomNavItem[] = actor.role === "commercial_manager"
 		? [{ id: "more", label: "Еще", icon: MoreHorizontal }]
@@ -242,10 +235,7 @@ function BottomNav({
 				: actor.role === "director"
 					? [
 			{ id: "home", label: "Главная", icon: Gauge },
-			...directorStockItem,
 			...directAccountingItem,
-			...operationHistoryItem,
-			...directorMoreItem,
 		]
 					: actor.role === "commercial_manager"
 						? [
@@ -276,17 +266,6 @@ function BottomNav({
 		<nav className="bottom-nav" aria-label="Основная навигация">
 			{items.map((item) => {
 				const isActive = activeTab === item.id || (
-					actor.role === "director"
-					&& item.id === "more"
-					&& (
-						activeTab === "catalog"
-						|| activeTab === "clients"
-						|| activeTab === "workshop"
-						|| activeTab === "sales"
-						|| activeTab === "sale"
-						|| activeTab === "sales-history"
-					)
-				) || (
 					actor.role === "production_manager"
 					&& item.id === "more"
 					&& (activeTab === "history" || activeTab === "onboarding" || activeTab === "catalog")
@@ -319,26 +298,8 @@ function BottomNav({
 				</button>
 			);
 			})}
-			{actor.role === "director" ? (
-				<div className="director-sidebar-account">
-					<span aria-hidden>{getInitials(actor.displayName)}</span>
-					<div>
-						<strong>{actor.displayName}</strong>
-						<small>Директор</small>
-					</div>
-				</div>
-			) : null}
 		</nav>
 	);
-}
-
-function getInitials(displayName: string): string {
-	return displayName
-		.split(/\s+/)
-		.filter(Boolean)
-		.slice(0, 2)
-		.map((part) => part[0]?.toLocaleUpperCase("ru-RU") ?? "")
-		.join("");
 }
 
 function LoadingScreen() {

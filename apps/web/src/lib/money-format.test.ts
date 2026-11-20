@@ -17,5 +17,6 @@ describe("money-format", () => {
 	it("groups large ruble amounts for readable totals", () => {
 		expect(formatGroupedRubles(1_151_259_000)).toBe("11\u00A0512\u00A0590\u00A0₽");
 		expect(formatGroupedRubles(29_138_000)).toBe("291\u00A0380\u00A0₽");
+		expect(formatGroupedRubles(1_431_440)).toBe("14\u00A0314,40\u00A0₽");
 	});
 });

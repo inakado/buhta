@@ -1,8 +1,12 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@buhta/shared";
 import manifest from "./manifest";
 import HomePage from "./page";
+import { RoleHomeRouter } from "../src/app-shell/RoleHomeRouter";
+import type { CurrentActor } from "../src/lib/api-client";
 
 const adminActorResponse = {
 	authenticated: true,
@@ -107,7 +111,28 @@ const directorActorResponse = {
 			"direct_accounting.manage",
 		],
 	},
-};
+} satisfies { authenticated: boolean; actor: CurrentActor };
+
+// Exercise the retained director modules outside the visible navigation.
+function RetainedDirectorScreen({ initialTab }: { initialTab: string }) {
+	const [activeTab, setActiveTab] = useState(initialTab);
+	const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+	return (
+		<QueryClientProvider client={queryClient}>
+			<RoleHomeRouter
+				actor={directorActorResponse.actor}
+				activeTab={activeTab}
+				directorAnalyticsPeriodSelection={{ mode: "preset", periodPreset: "30d" }}
+				logout={() => {}}
+				logoutPending={false}
+				online
+				onDirectorAnalyticsPeriodSelectionChange={() => {}}
+				onStatusSuccess={() => {}}
+				onTabChange={setActiveTab}
+			/>
+		</QueryClientProvider>
+	);
+}
 
 const courierActorResponse = {
 	authenticated: true,
@@ -3003,9 +3028,8 @@ describe("HomePage", () => {
 
 		vi.stubGlobal("fetch", fetchMock);
 
-		render(<HomePage />);
+		render(<RetainedDirectorScreen initialTab="stock" />);
 
-		fireEvent.click(await screen.findByRole("button", { name: "Остатки" }));
 		fireEvent.click(await screen.findByRole("tab", { name: "Курьеры" }));
 		expect(await screen.findByRole("tab", { name: "Курьеры", selected: true })).toBeTruthy();
 		expect(screen.queryByRole("heading", { name: "Курьеры" })).toBeNull();
@@ -3059,53 +3083,50 @@ describe("HomePage", () => {
 
 		vi.stubGlobal("fetch", fetchMock);
 
-		render(<HomePage />);
+		render(<RetainedDirectorScreen initialTab="operation-history" />);
 
-		fireEvent.click(await screen.findByRole("button", { name: "История" }));
 		expect(await screen.findByRole("heading", { name: "История" })).toBeTruthy();
 		expect(await screen.findByRole("button", { name: /Director.*2 500\.00 ₽/ })).toBeTruthy();
 	});
 
-	it("keeps the director analytics period after bottom navigation", async () => {
+	it("shows only the two direct accounting screens in director navigation", async () => {
 		const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
 			const url = String(input);
-
-			if (url.endsWith("/auth/me")) {
-				return jsonResponse(directorActorResponse);
-			}
-
-			if (url.includes("/analytics/director")) {
-				return jsonResponse(directorAnalyticsResponse);
-			}
-
-			if (url.endsWith("/distributor/inventory")) {
-				return jsonResponse(distributorInventoryResponse);
-			}
-
-			if (url.endsWith("/distributor/cash-balances")) {
-				return jsonResponse(distributorCashBalancesResponse);
-			}
-
+			if (url.endsWith("/auth/me")) return jsonResponse(directorActorResponse);
+			if (url.includes("/direct-accounting/entries")) return jsonResponse({ entries: [] });
+			if (url.includes("/direct-accounting/suggestions")) return jsonResponse({ suggestions: [] });
 			return jsonResponse({ error: { message: "Unexpected request" } }, 500);
 		});
-
 		vi.stubGlobal("fetch", fetchMock);
-
 		render(<HomePage />);
 
-		fireEvent.click(await screen.findByRole("button", { name: "Основной учет" }));
-		fireEvent.click(await screen.findByRole("button", { name: "7 дней" }));
-		await waitFor(() => {
-			expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/analytics/director?periodPreset=7d"))).toBe(true);
-		});
-
-		fireEvent.click(screen.getByRole("button", { name: "Остатки" }));
-		expect(await screen.findByRole("heading", { name: "Остатки" })).toBeTruthy();
-
-		fireEvent.click(screen.getByRole("button", { name: "Главная" }));
 		expect(await screen.findByRole("heading", { name: "Главная" })).toBeTruthy();
-		fireEvent.click(await screen.findByRole("button", { name: "Основной учет" }));
-		expect(screen.getByRole("button", { name: "7 дней" }).getAttribute("aria-pressed")).toBe("true");
+		const navigation = within(screen.getByRole("navigation", { name: "Основная навигация" }));
+		expect(navigation.getAllByRole("button").map((button) => button.textContent)).toEqual(["Главная", "Учёт"]);
+		const profileTrigger = screen.getByRole("button", { name: "Профиль" });
+		fireEvent.click(profileTrigger);
+		const profile = within(await screen.findByRole("dialog", { name: "Профиль" }));
+		expect(profile.getByRole("button", { name: "Выйти" })).toBeTruthy();
+		expect(screen.getByRole("heading", { name: "Главная" })).toBeTruthy();
+		fireEvent.click(profile.getByRole("button", { name: "Сменить пароль" }));
+		const password = await screen.findByRole("dialog", { name: "Сменить пароль" });
+		expect(screen.queryByRole("dialog", { name: "Профиль", hidden: true })).toBeNull();
+		expect(profileTrigger.getAttribute("aria-expanded")).toBe("false");
+		await waitFor(() => expect(password.contains(document.activeElement)).toBe(true));
+		fireEvent.click(within(password).getByRole("button", { name: "Отмена" }));
+		await waitFor(() => expect(document.activeElement).toBe(profileTrigger));
+
+		fireEvent.click(profileTrigger);
+		await screen.findByRole("dialog", { name: "Профиль" });
+		fireEvent.keyDown(document, { key: "Escape" });
+		await waitFor(() => expect(screen.queryByRole("dialog", { name: "Профиль" })).toBeNull());
+
+		fireEvent.click(navigation.getByRole("button", { name: "Учёт" }));
+		expect(await screen.findByRole("heading", { name: "Учёт" })).toBeTruthy();
+		expect(await screen.findByRole("heading", { name: "Новая продажа" })).toBeTruthy();
+		fireEvent.click(navigation.getByRole("button", { name: "Главная" }));
+		expect(await screen.findByRole("heading", { name: "Главная" })).toBeTruthy();
+		expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/analytics/director"))).toBe(false);
 	});
 
 	it("opens the workshop and corrects a raw-material balance for a director", async () => {
@@ -3195,9 +3216,8 @@ describe("HomePage", () => {
 		});
 
 		vi.stubGlobal("fetch", fetchMock);
-		render(<HomePage />);
+		render(<RetainedDirectorScreen initialTab="more" />);
 
-		fireEvent.click(await screen.findByRole("button", { name: "Еще" }));
 		fireEvent.click(await screen.findByRole("button", { name: "Цех" }));
 
 		expect(await screen.findByRole("heading", { name: "Цех" })).toBeTruthy();
@@ -3205,8 +3225,6 @@ describe("HomePage", () => {
 		expect(screen.getByRole("button", { name: "Передать" })).toBeTruthy();
 		expect(screen.getByRole("button", { name: "Добавить сырье" })).toBeTruthy();
 		expect(screen.getByRole("button", { name: "Добавить тару" })).toBeTruthy();
-		expect(screen.getByRole("button", { name: "Еще" }).getAttribute("aria-current")).toBe("page");
-		expect(screen.getAllByRole("navigation", { name: "Основная навигация" })).toHaveLength(1);
 
 		fireEvent.click(await screen.findByRole("button", { name: /Сырье: 12.5 кг, 1 вид/ }));
 		fireEvent.click(await screen.findByRole("button", { name: "Скорректировать Горбуша" }));
@@ -3302,9 +3320,8 @@ describe("HomePage", () => {
 		});
 
 		vi.stubGlobal("fetch", fetchMock);
-		render(<HomePage />);
+		render(<RetainedDirectorScreen initialTab="more" />);
 
-		fireEvent.click(await screen.findByRole("button", { name: "Еще" }));
 		fireEvent.click(await screen.findByRole("button", { name: "Продажи" }));
 
 		expect(await screen.findByRole("heading", { name: "Продажи" })).toBeTruthy();
@@ -3314,7 +3331,6 @@ describe("HomePage", () => {
 		expect(await screen.findByRole("button", { name: "Снизить цену" })).toBeTruthy();
 		const correctStockAction = await screen.findByRole("button", { name: "Скорректировать Икра горбуши" });
 		expect(screen.queryByRole("button", { name: "Уведомить" })).toBeNull();
-		expect(screen.getByRole("button", { name: "Еще" }).getAttribute("aria-current")).toBe("page");
 
 		fireEvent.click(correctStockAction);
 		expect(await screen.findByRole("heading", { name: "Корректировка остатка" })).toBeTruthy();
@@ -3349,7 +3365,7 @@ describe("HomePage", () => {
 		expect(await screen.findByRole("button", { name: "Отменить" })).toBeTruthy();
 	});
 
-	it("shows director work in the distilled four-tab contour", async () => {
+	it("keeps cash and price actions in the retained director stock screen", async () => {
 		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = String(input);
 			const method = init?.method ?? "GET";
@@ -3459,59 +3475,8 @@ describe("HomePage", () => {
 
 		vi.stubGlobal("fetch", fetchMock);
 
-		render(<HomePage />);
+		render(<RetainedDirectorScreen initialTab="stock" />);
 
-		expect(await screen.findByRole("heading", { name: "Главная" })).toBeTruthy();
-		expect((await screen.findByRole("button", { name: "Вернуться к основной аналитике" })).getAttribute("aria-pressed")).toBe("true");
-		fireEvent.click(screen.getByRole("button", { name: "Основной учет" }));
-		expect(await screen.findByText("Выручка")).toBeTruthy();
-		expect(screen.getByText("Касса")).toBeTruthy();
-		const navigation = within(screen.getByRole("navigation", { name: "Основная навигация" }));
-		expect(navigation.getByRole("button", { name: "Главная" })).toBeTruthy();
-		expect(navigation.getByRole("button", { name: "Остатки" })).toBeTruthy();
-		expect(navigation.getByRole("button", { name: "Прямой учет" })).toBeTruthy();
-		expect(navigation.getByRole("button", { name: "История" })).toBeTruthy();
-		expect(navigation.getByRole("button", { name: "Еще" })).toBeTruthy();
-		expect(screen.queryByRole("button", { name: "Аналитика" })).toBeNull();
-		expect(screen.queryByRole("button", { name: "Распределитель" })).toBeNull();
-		expect(screen.queryByRole("button", { name: "Курьеры" })).toBeNull();
-		expect(screen.queryByRole("button", { name: "Каталог" })).toBeNull();
-		expect(screen.queryByRole("button", { name: "Клиенты" })).toBeNull();
-		expect(screen.queryByRole("button", { name: "Профиль" })).toBeNull();
-		expect(screen.queryByText("Courier")).toBeNull();
-		expect(screen.queryByText("Courier · @courier")).toBeNull();
-		expect(screen.queryByText("Последние операции")).toBeNull();
-		expect(screen.queryByText("Продажи сегодня")).toBeNull();
-		expect(screen.queryByText("Статистика")).toBeNull();
-		expect(screen.queryByRole("button", { name: "Продажа" })).toBeNull();
-		expect(screen.queryByRole("button", { name: "Назначить дисконт пока недоступно" })).toBeNull();
-
-		expect(screen.queryByText("Отмены")).toBeNull();
-		fireEvent.click(screen.getByRole("tab", { name: "Обзор" }));
-		expect(await screen.findByText("Средний чек")).toBeTruthy();
-		expect(screen.getByText("Отменено")).toBeTruthy();
-		expect(screen.getByText("Приход")).toBeTruthy();
-		fireEvent.click(screen.getByRole("tab", { name: "Деньги" }));
-		expect(await screen.findByText("Выручка по дням")).toBeTruthy();
-		fireEvent.click(screen.getByRole("tab", { name: "Производство" }));
-		expect(await screen.findByText("Сырье")).toBeTruthy();
-		expect(screen.getAllByText("Продукция").length).toBeGreaterThan(0);
-		expect(screen.getByText("Количество")).toBeTruthy();
-		expect(screen.getByText("Сырье на 1 шт")).toBeTruthy();
-		expect(screen.getAllByText("2,4 кг • 12 шт").length).toBeGreaterThanOrEqual(2);
-		expect(screen.getByText("0,667 кг/шт")).toBeTruthy();
-		expect(screen.queryByText("Движение наличных")).toBeNull();
-		expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/analytics/director?periodPreset=30d"))).toBe(true);
-
-		fireEvent.click(screen.getByRole("button", { name: "Еще" }));
-		expect(await screen.findByRole("heading", { name: "Еще" })).toBeTruthy();
-		expect(screen.getByRole("button", { name: "Экспорт" })).toHaveProperty("disabled", true);
-		expect(screen.getByRole("button", { name: "Сменить пароль" })).toHaveProperty("disabled", false);
-		fireEvent.click(screen.getByRole("button", { name: "Справочники" }));
-		expect(await screen.findByRole("heading", { name: "Справочники" })).toBeTruthy();
-		expect(screen.getByRole("button", { name: "Добавить" })).toBeTruthy();
-
-		fireEvent.click(screen.getByRole("button", { name: "Остатки" }));
 		expect(await screen.findByRole("heading", { name: "Остатки" })).toBeTruthy();
 		expect(screen.getByRole("tab", { name: "Распределитель" })).toBeTruthy();
 		expect(screen.getByRole("tab", { name: "Курьеры" })).toBeTruthy();
@@ -3901,9 +3866,8 @@ describe("HomePage", () => {
 		});
 
 		vi.stubGlobal("fetch", directorFetch);
-		render(<HomePage />);
+		render(<RetainedDirectorScreen initialTab="more" />);
 
-		fireEvent.click(await screen.findByRole("button", { name: "Еще" }));
 		fireEvent.click(await screen.findByRole("button", { name: "Клиенты" }));
 		expect(await screen.findByText("Иван Петров")).toBeTruthy();
 		expect(screen.getByRole("button", { name: "Добавить клиента" })).toBeTruthy();

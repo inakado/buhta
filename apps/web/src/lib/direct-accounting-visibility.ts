@@ -1,0 +1,1 @@
+export const DIRECT_ACCOUNTING_SALARY_VISIBLE = false;

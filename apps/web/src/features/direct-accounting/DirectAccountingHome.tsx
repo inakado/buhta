@@ -16,7 +16,7 @@ import {
 	ShoppingCart,
 	Trash2,
 } from "lucide-react";
-import { type FormEvent, useDeferredValue, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useDeferredValue, useId, useRef, useState } from "react";
 import type {
 	DirectAccountingEntry,
 	DirectAccountingEntriesQuery,
@@ -46,7 +46,8 @@ import {
 	updateDirectAccountingSalary,
 	updateDirectAccountingTransfer,
 } from "../../lib/api-client";
-import { formatCompactMoneyCents } from "../../lib/money-format";
+import { DIRECT_ACCOUNTING_SALARY_VISIBLE } from "../../lib/direct-accounting-visibility";
+import { formatGroupedRubles } from "../../lib/money-format";
 import { DateRangePickerPanel } from "../../ui/DateRangePickerPanel";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import {
@@ -56,6 +57,7 @@ import {
 	parseSalaryDraft,
 	parseTransferDraft,
 	type DirectAccountingDraft,
+	type DraftFieldError,
 } from "./direct-accounting-input";
 
 const QUANTITY_FORMATTER = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 });
@@ -86,17 +88,20 @@ type EntriesListSelection =
 
 type EntryKind = DirectAccountingEntry["kind"];
 
-type SaveInput =
+type SaveInput = (
 	| { kind: "sale"; input: DirectAccountingSaleInput }
 	| { kind: "receipt"; input: DirectAccountingReceiptInput }
 	| { kind: "expense"; input: DirectAccountingExpenseInput }
 	| { kind: "transfer"; input: DirectAccountingTransferInput }
-	| { kind: "salary"; input: DirectAccountingSalaryInput };
+	| { kind: "salary"; input: DirectAccountingSalaryInput }
+) & { entryId: string | undefined };
 
-export function DirectAccountingHome({ online }: { online: boolean }) {
+export function DirectAccountingHome({ accountAction, online }: { accountAction?: ReactNode; online: boolean }) {
 	const queryClient = useQueryClient();
 	const formRef = useRef<HTMLFormElement>(null);
 	const productNameRef = useRef<HTMLInputElement>(null);
+	const entryToReveal = useRef<string | null>(null);
+	const formId = useId();
 	const today = businessDateKey();
 	const [listSelection, setListSelection] = useState<EntriesListSelection>({ mode: "preset", period: "month" });
 	const [periodPickerOpen, setPeriodPickerOpen] = useState(false);
@@ -104,10 +109,12 @@ export function DirectAccountingHome({ online }: { online: boolean }) {
 	const [customDateTo, setCustomDateTo] = useState(today);
 	const [customPeriodError, setCustomPeriodError] = useState<string | null>(null);
 	const [entryKind, setEntryKind] = useState<EntryKind>("sale");
-	const [editingEntry, setEditingEntry] = useState<DirectAccountingEntry | null>(null);
-	const [draft, setDraft] = useState<DirectAccountingDraft>(() => emptyDraft(today));
-	const [formError, setFormError] = useState<string | null>(null);
-	const [successMessage, setSuccessMessage] = useState<string | null>(null);
+	const [editing, setEditing] = useState<{ entry: DirectAccountingEntry; draft: DirectAccountingDraft } | null>(null);
+	const [drafts, setDrafts] = useState<Partial<Record<EntryKind, DirectAccountingDraft>>>({});
+	const [formError, setFormError] = useState<DraftFieldError | null>(null);
+	const [success, setSuccess] = useState<{ message: string; saved?: { id: string; occurredOn: string } } | null>(null);
+	const editingEntry = editing?.entry;
+	const draft = editing?.draft ?? drafts[entryKind] ?? emptyDraft(today);
 	const deferredProductName = useDeferredValue(draft.productName.trim());
 	const listRange = listSelection.mode === "custom"
 		? { dateFrom: listSelection.dateFrom, dateTo: listSelection.dateTo }
@@ -120,66 +127,73 @@ export function DirectAccountingHome({ online }: { online: boolean }) {
 	} = useQuery({
 		queryKey: ["direct-accounting", "entries", listQuery],
 		queryFn: () => listDirectAccountingEntries(listQuery),
-		placeholderData: (previousData) => previousData,
 	});
 	const { data: suggestionsData } = useQuery({
 		queryKey: ["direct-accounting", "suggestions", entryKind, deferredProductName],
 		queryFn: () => listDirectAccountingSuggestions(deferredProductName, entryKind === "expense" ? "expense" : "stock"),
 		enabled: entryKind === "sale" || entryKind === "receipt" || entryKind === "expense",
 	});
-	const salaryPreviewInput = entryKind === "salary"
+	const parsedSalaryPreview = entryKind === "salary"
 		? parseSalaryDraft({ ...draft, productName: draft.productName || "Предпросмотр" }, today)
 		: null;
+	const salaryPreviewInput = parsedSalaryPreview && !("field" in parsedSalaryPreview) ? parsedSalaryPreview : null;
 	const { data: salaryPreviewData } = useQuery({
-		queryKey: ["direct-accounting", "salary-preview", typeof salaryPreviewInput === "string" ? null : salaryPreviewInput],
+		queryKey: ["direct-accounting", "salary-preview", salaryPreviewInput],
 		queryFn: () => getDirectAccountingStatistics({
-			dateFrom: typeof salaryPreviewInput === "string" || !salaryPreviewInput ? today : salaryPreviewInput.periodFrom,
-			dateTo: typeof salaryPreviewInput === "string" || !salaryPreviewInput ? today : salaryPreviewInput.periodTo,
+			dateFrom: salaryPreviewInput?.periodFrom ?? today,
+			dateTo: salaryPreviewInput?.periodTo ?? today,
 		}),
-		enabled: Boolean(salaryPreviewInput && typeof salaryPreviewInput !== "string"),
+		enabled: Boolean(salaryPreviewInput),
 	});
 	const saveMutation = useMutation({
 		mutationFn: async (save: SaveInput) => {
 			if (save.kind === "salary") {
-				const { salary } = await (editingEntry
-					? updateDirectAccountingSalary(editingEntry.id, save.input)
+				const { salary } = await (save.entryId
+					? updateDirectAccountingSalary(save.entryId, save.input)
 					: createDirectAccountingSalary(save.input));
-				return { kind: save.kind, occurredOn: salary.periodTo };
+				return { id: salary.id, occurredOn: salary.periodTo };
 			}
 			if (save.kind === "transfer") {
-				const { transfer } = await (editingEntry
-					? updateDirectAccountingTransfer(editingEntry.id, save.input)
+				const { transfer } = await (save.entryId
+					? updateDirectAccountingTransfer(save.entryId, save.input)
 					: createDirectAccountingTransfer(save.input));
-				return { kind: save.kind, occurredOn: transfer.transferredOn };
+				return { id: transfer.id, occurredOn: transfer.transferredOn };
 			}
 			if (save.kind === "expense") {
-				const { expense } = await (editingEntry
-					? updateDirectAccountingExpense(editingEntry.id, save.input)
+				const { expense } = await (save.entryId
+					? updateDirectAccountingExpense(save.entryId, save.input)
 					: createDirectAccountingExpense(save.input));
-				return { kind: save.kind, occurredOn: expense.spentOn };
+				return { id: expense.id, occurredOn: expense.spentOn };
 			}
 			if (save.kind === "receipt") {
-				const { receipt } = await (editingEntry
-					? updateDirectAccountingReceipt(editingEntry.id, save.input)
+				const { receipt } = await (save.entryId
+					? updateDirectAccountingReceipt(save.entryId, save.input)
 					: createDirectAccountingReceipt(save.input));
-				return { kind: save.kind, occurredOn: receipt.receivedOn };
+				return { id: receipt.id, occurredOn: receipt.receivedOn };
 			}
-			const { sale } = await (editingEntry
-				? updateDirectAccountingSale(editingEntry.id, save.input)
+			const { sale } = await (save.entryId
+				? updateDirectAccountingSale(save.entryId, save.input)
 				: createDirectAccountingSale(save.input));
-			return { kind: save.kind, occurredOn: sale.soldOn };
+			return { id: sale.id, occurredOn: sale.soldOn };
 		},
 		onSuccess: async (response, variables) => {
-			const wasEditing = Boolean(editingEntry);
-			setListSelection({ mode: "custom", dateFrom: response.occurredOn, dateTo: response.occurredOn });
-			setEditingEntry(null);
-			setDraft(emptyDraft(response.occurredOn));
+			if (!variables.entryId) {
+				setDrafts((current) => {
+					const remaining = { ...current };
+					delete remaining[variables.kind];
+					return remaining;
+				});
+			}
+			setEditing(null);
 			setFormError(null);
-			setSuccessMessage(wasEditing
-				? "Запись обновлена"
-				: variables.kind === "sale"
-					? "Продажа добавлена"
-					: variables.kind === "receipt" ? "Приход добавлен" : variables.kind === "expense" ? "Затрата добавлена" : variables.kind === "salary" ? "Зарплата рассчитана" : "Передача добавлена");
+			setSuccess({
+				saved: response,
+				message: variables.entryId
+					? "Запись обновлена"
+					: variables.kind === "sale"
+						? "Продажа добавлена"
+						: variables.kind === "receipt" ? "Приход добавлен" : variables.kind === "expense" ? "Затрата добавлена" : variables.kind === "salary" ? "Зарплата рассчитана" : "Передача добавлена",
+			});
 			await invalidateDirectAccounting(queryClient);
 		},
 	});
@@ -190,34 +204,43 @@ export function DirectAccountingHome({ online }: { online: boolean }) {
 				? deleteDirectAccountingReceipt(entry.id)
 				: entry.kind === "expense" ? deleteDirectAccountingExpense(entry.id) : entry.kind === "salary" ? deleteDirectAccountingSalary(entry.id) : deleteDirectAccountingTransfer(entry.id),
 		onSuccess: async () => {
-			setEditingEntry(null);
-			setDraft(emptyDraft(today));
-			setSuccessMessage("Запись удалена");
+			setEditing(null);
+			setFormError(null);
+			setSuccess({ message: "Запись удалена" });
 			await invalidateDirectAccounting(queryClient);
 		},
 	});
 
 	function updateDraft(values: Partial<DirectAccountingDraft>) {
-		setDraft((current) => ({ ...current, ...values }));
-		setFormError(null);
-		setSuccessMessage(null);
+		if (editing) {
+			setEditing((current) => current && { ...current, draft: { ...current.draft, ...values } });
+		} else {
+			setDrafts((current) => ({
+				...current,
+				[entryKind]: { ...(current[entryKind] ?? emptyDraft(today)), ...values },
+			}));
+		}
+		setFormError((current) => current && current.field in values ? null : current);
+		setSuccess(null);
 	}
 
 	function beginEdit(entry: DirectAccountingEntry) {
-		setEditingEntry(entry);
 		setEntryKind(entry.kind);
-		setDraft({
-			productName: entryName(entry),
-			occurredOn: entry.occurredOn,
-			quantityKg: entry.kind === "sale" || entry.kind === "receipt" ? String(entry.quantityKg).replace(".", ",") : "",
-			unitPriceRubles: entry.kind === "sale" ? centsToInput(entry.unitPriceCents) : "",
-			amountRubles: entry.kind === "expense" || entry.kind === "transfer" ? centsToInput(entry.amountCents) : "",
-			periodFrom: entry.kind === "salary" ? entry.periodFrom : entry.occurredOn,
-			periodTo: entry.kind === "salary" ? entry.periodTo : entry.occurredOn,
-			ratePercent: entry.kind === "salary" ? formatRatePercent(entry.rateBasisPoints) : "",
+		setEditing({
+			entry,
+			draft: {
+				productName: entryName(entry),
+				occurredOn: entry.occurredOn,
+				quantityKg: entry.kind === "sale" || entry.kind === "receipt" ? String(entry.quantityKg).replace(".", ",") : "",
+				unitPriceRubles: entry.kind === "sale" ? centsToInput(entry.unitPriceCents) : "",
+				amountRubles: entry.kind === "expense" || entry.kind === "transfer" ? centsToInput(entry.amountCents) : "",
+				periodFrom: entry.kind === "salary" ? entry.periodFrom : entry.occurredOn,
+				periodTo: entry.kind === "salary" ? entry.periodTo : entry.occurredOn,
+				ratePercent: entry.kind === "salary" ? formatRatePercent(entry.rateBasisPoints) : "",
+			},
 		});
 		setFormError(null);
-		setSuccessMessage(null);
+		setSuccess(null);
 		requestAnimationFrame(() => {
 			formRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
 			productNameRef.current?.focus({ preventScroll: true });
@@ -225,40 +248,47 @@ export function DirectAccountingHome({ online }: { online: boolean }) {
 	}
 
 	function cancelEdit() {
-		setEditingEntry(null);
-		setDraft(emptyDraft(today));
+		setEditing(null);
 		setFormError(null);
+	}
+
+	function reportDraftError(error: DraftFieldError) {
+		setFormError(error);
+		const field = formRef.current?.elements.namedItem(error.field);
+		if (field instanceof HTMLInputElement) field.focus();
 	}
 
 	function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
+		if (!online || pending) return;
+		const entryId = editingEntry?.id;
 		if (entryKind === "salary") {
 			const parsed = parseSalaryDraft(draft, today);
-			if (typeof parsed === "string") return setFormError(parsed);
-			saveMutation.mutate({ kind: entryKind, input: parsed });
+			if ("field" in parsed) return reportDraftError(parsed);
+			saveMutation.mutate({ kind: entryKind, input: parsed, entryId });
 			return;
 		}
 		if (entryKind === "sale") {
 			const parsed = parseSaleDraft(draft, today);
-			if (typeof parsed === "string") return setFormError(parsed);
-			saveMutation.mutate({ kind: entryKind, input: parsed });
+			if ("field" in parsed) return reportDraftError(parsed);
+			saveMutation.mutate({ kind: entryKind, input: parsed, entryId });
 			return;
 		}
 		if (entryKind === "expense") {
 			const parsed = parseExpenseDraft(draft, today);
-			if (typeof parsed === "string") return setFormError(parsed);
-			saveMutation.mutate({ kind: entryKind, input: parsed });
+			if ("field" in parsed) return reportDraftError(parsed);
+			saveMutation.mutate({ kind: entryKind, input: parsed, entryId });
 			return;
 		}
 		if (entryKind === "transfer") {
 			const parsed = parseTransferDraft(draft, today);
-			if (typeof parsed === "string") return setFormError(parsed);
-			saveMutation.mutate({ kind: entryKind, input: parsed });
+			if ("field" in parsed) return reportDraftError(parsed);
+			saveMutation.mutate({ kind: entryKind, input: parsed, entryId });
 			return;
 		}
 		const parsed = parseReceiptDraft(draft, today);
-		if (typeof parsed === "string") return setFormError(parsed);
-		saveMutation.mutate({ kind: entryKind, input: parsed });
+		if ("field" in parsed) return reportDraftError(parsed);
+		saveMutation.mutate({ kind: entryKind, input: parsed, entryId });
 	}
 
 	function removeEditingEntry() {
@@ -269,6 +299,7 @@ export function DirectAccountingHome({ online }: { online: boolean }) {
 	}
 
 	function selectListPreset(period: ListPeriod) {
+		entryToReveal.current = null;
 		setListSelection({ mode: "preset", period });
 		setPeriodPickerOpen(false);
 		setCustomPeriodError(null);
@@ -291,6 +322,7 @@ export function DirectAccountingHome({ online }: { online: boolean }) {
 			setCustomPeriodError(validationError);
 			return;
 		}
+		entryToReveal.current = null;
 		setListSelection({ mode: "custom", dateFrom: customDateFrom, dateTo: effectiveDateTo });
 		setCustomDateTo(effectiveDateTo);
 		setCustomPeriodError(null);
@@ -298,10 +330,10 @@ export function DirectAccountingHome({ online }: { online: boolean }) {
 	}
 
 	const parsedSaleDraft = parseSaleDraft(draft, today);
-	const draftTotal = entryKind === "sale" && typeof parsedSaleDraft !== "string"
+	const draftTotal = entryKind === "sale" && !("field" in parsedSaleDraft)
 		? Math.round(parsedSaleDraft.quantityKg * parsedSaleDraft.unitPriceCents)
 		: null;
-	const salaryPreview = salaryPreviewInput && typeof salaryPreviewInput !== "string" && salaryPreviewData
+	const salaryPreview = salaryPreviewInput && salaryPreviewData
 		? {
 			baseRevenueCents: salaryPreviewData.selection.revenueCents,
 			amountCents: Math.round(salaryPreviewData.selection.revenueCents * salaryPreviewInput.rateBasisPoints / 10_000),
@@ -316,28 +348,66 @@ export function DirectAccountingHome({ online }: { online: boolean }) {
 	const pending = saveMutation.isPending || deleteMutation.isPending;
 	const mutationError = saveMutation.error ?? deleteMutation.error;
 
+	const saved = success?.saved;
+	const savedOutsidePeriod = saved && listRange
+		&& (saved.occurredOn < listRange.dateFrom || saved.occurredOn > listRange.dateTo);
+	const nameLabel = entryKind === "transfer" ? "Кому / комментарий" : entryKind === "salary" ? "Имя и фамилия" : "Наименование";
+
+	function showSavedEntry() {
+		if (!saved) return;
+		const date = saved.occurredOn;
+		if (date === today) {
+			selectListPreset("day");
+		} else {
+			setListSelection({ mode: "custom", dateFrom: date, dateTo: date });
+		}
+		entryToReveal.current = saved.id;
+	}
+
+	function focusSavedEntry(row: HTMLButtonElement | null) {
+		if (!row || !saved || entryToReveal.current !== saved.id) return;
+		entryToReveal.current = null;
+		row.scrollIntoView?.({ block: "nearest" });
+		row.focus({ preventScroll: true });
+	}
+
+	function fieldError(field: keyof DirectAccountingDraft) {
+		return formError?.field === field ? {
+			"aria-invalid": true,
+			"aria-describedby": `${formId}-${field}-error`,
+		} : {};
+	}
+
+	function fieldErrorMessage(field: keyof DirectAccountingDraft) {
+		return formError?.field === field ? (
+			<span className="direct-accounting-field-error" id={`${formId}-${field}-error`} role="alert">{formError.message}</span>
+		) : null;
+	}
+
 	return (
 		<section className="screen-stack direct-accounting-home">
 			<header className="direct-accounting-header">
-				<h1>Прямой учет</h1>
+				<h1>Учёт</h1>
+				{accountAction}
 			</header>
 
 			<SegmentedControl
-				ariaLabel="Режим прямого учета"
+				ariaLabel="Вид операции"
 				className="direct-accounting-entry-type"
 				iconSize={17}
 				items={[
-					{ value: "sale", label: "Продажа", icon: ShoppingCart, disabled: Boolean(editingEntry) },
-					{ value: "receipt", label: "Приход", icon: PackagePlus, disabled: Boolean(editingEntry) },
-					{ value: "expense", label: "Затраты", icon: ReceiptText, disabled: Boolean(editingEntry) },
-					{ value: "transfer", label: "Передача", icon: HandCoins, disabled: Boolean(editingEntry) },
-					{ value: "salary", label: "Зарплата", icon: BadgeDollarSign, disabled: Boolean(editingEntry) },
-				]}
+					{ value: "sale", label: "Продажа", icon: ShoppingCart, disabled: pending || Boolean(editingEntry) },
+					{ value: "receipt", label: "Приход", icon: PackagePlus, disabled: pending || Boolean(editingEntry) },
+					{ value: "expense", label: "Затраты", icon: ReceiptText, disabled: pending || Boolean(editingEntry) },
+					{ value: "transfer", label: "Передача", icon: HandCoins, disabled: pending || Boolean(editingEntry) },
+					{ value: "salary", label: "Зарплата", icon: BadgeDollarSign, disabled: pending || Boolean(editingEntry) },
+				].filter(({ value }) => DIRECT_ACCOUNTING_SALARY_VISIBLE || value !== "salary")}
 				onChange={(kind) => {
+					if (kind === entryKind) return;
 					setEntryKind(kind as EntryKind);
-					setDraft(emptyDraft(today));
 					setFormError(null);
-					setSuccessMessage(null);
+					setSuccess(null);
+					entryToReveal.current = null;
 				}}
 				role="group"
 				value={entryKind}
@@ -348,10 +418,9 @@ export function DirectAccountingHome({ online }: { online: boolean }) {
 					<div className="direct-accounting-form-heading">
 						<div className="direct-accounting-form-title">
 							<h2>{formatEntryFormTitle(entryKind, Boolean(editingEntry))}</h2>
-							{draftTotal !== null ? <strong>{formatCompactMoneyCents(draftTotal)} ₽</strong> : null}
 						</div>
 						{editingEntry ? (
-							<button className="direct-accounting-reset" onClick={cancelEdit} type="button">
+							<button className="direct-accounting-reset" disabled={pending} onClick={cancelEdit} type="button">
 								<RotateCcw aria-hidden size={15} />
 								Отмена
 							</button>
@@ -359,11 +428,15 @@ export function DirectAccountingHome({ online }: { online: boolean }) {
 					</div>
 
 					<label className="field direct-accounting-name-field">
-					<span>{entryKind === "transfer" ? "Кому / комментарий" : entryKind === "salary" ? "Имя и фамилия" : "Наименование"}</span>
+					<span>{nameLabel}</span>
 					<input
+						aria-label={nameLabel}
 						autoComplete="off"
+						disabled={pending}
+						{...fieldError("productName")}
 						list={entryKind === "sale" || entryKind === "receipt" || entryKind === "expense" ? "direct-accounting-products" : undefined}
 						maxLength={entryKind === "transfer" ? 240 : 120}
+						name="productName"
 						onChange={(event) => updateDraft({ productName: event.target.value })}
 						placeholder={entryKind === "transfer" ? "Например, Ивану на закупку" : entryKind === "salary" ? "Например, Иван Петров" : entryKind === "expense" ? "Например, доставка" : "Например, икра кеты"}
 						ref={productNameRef}
@@ -372,18 +445,39 @@ export function DirectAccountingHome({ online }: { online: boolean }) {
 					<datalist id="direct-accounting-products">
 						{suggestionsData?.suggestions.map((name) => <option aria-label={name} key={name} value={name} />)}
 					</datalist>
+					{fieldErrorMessage("productName")}
 					</label>
 
 					{entryKind === "salary" ? (
 						<div className="direct-accounting-salary-fields">
-							<SalaryDateField label="Начало" value={draft.periodFrom} max={draft.periodTo || today} onChange={(periodFrom) => updateDraft({ periodFrom })} />
-							<SalaryDateField label="Окончание" value={draft.periodTo} min={draft.periodFrom} max={today} onChange={(periodTo) => updateDraft({ periodTo })} />
+							<SalaryDateField
+								disabled={pending}
+								errorMessage={fieldErrorMessage("periodFrom")}
+								inputProps={fieldError("periodFrom")}
+								label="Начало"
+								max={draft.periodTo || today}
+								name="periodFrom"
+								onChange={(periodFrom) => updateDraft({ periodFrom })}
+								value={draft.periodFrom}
+							/>
+							<SalaryDateField
+								disabled={pending}
+								errorMessage={fieldErrorMessage("periodTo")}
+								inputProps={fieldError("periodTo")}
+								label="Окончание"
+								max={today}
+								min={draft.periodFrom}
+								name="periodTo"
+								onChange={(periodTo) => updateDraft({ periodTo })}
+								value={draft.periodTo}
+							/>
 							<label className="field direct-accounting-rate-field">
 								<span>Процент</span>
 								<span className="direct-accounting-rate-control">
-									<input aria-label="Процент" inputMode="decimal" onChange={(event) => updateDraft({ ratePercent: event.target.value })} placeholder="0,00" value={draft.ratePercent} />
+									<input aria-label="Процент" disabled={pending} {...fieldError("ratePercent")} name="ratePercent" inputMode="decimal" onChange={(event) => updateDraft({ ratePercent: event.target.value })} placeholder="0,00" value={draft.ratePercent} />
 									<span>%</span>
 								</span>
+								{fieldErrorMessage("ratePercent")}
 							</label>
 						</div>
 					) : <div className={entryKind === "sale" ? "direct-accounting-fields" : "direct-accounting-fields compact"}>
@@ -394,61 +488,87 @@ export function DirectAccountingHome({ online }: { online: boolean }) {
 							<CalendarDays aria-hidden size={14} />
 							<input
 								aria-label="Дата"
+								disabled={pending}
+								{...fieldError("occurredOn")}
 								max={today}
+								name="occurredOn"
 								onChange={(event) => updateDraft({ occurredOn: event.target.value })}
 								required
 								type="date"
 								value={draft.occurredOn}
 							/>
 						</span>
+						{fieldErrorMessage("occurredOn")}
 					</label>
 					{entryKind === "sale" || entryKind === "receipt" ? <label className="field">
 						<span>Количество, кг</span>
 						<input
+							aria-label="Количество, кг"
+							disabled={pending}
+							{...fieldError("quantityKg")}
 							inputMode="decimal"
+							name="quantityKg"
 							onChange={(event) => updateDraft({ quantityKg: event.target.value })}
 							placeholder="0,000"
 							value={draft.quantityKg}
 						/>
+						{fieldErrorMessage("quantityKg")}
 					</label> : null}
 					{entryKind === "sale" ? <label className="field">
 						<span>Цена за кг, ₽</span>
 						<input
+							aria-label="Цена за кг, ₽"
+							disabled={pending}
+							{...fieldError("unitPriceRubles")}
 							inputMode="decimal"
+							name="unitPriceRubles"
 							onChange={(event) => updateDraft({ unitPriceRubles: event.target.value })}
 							placeholder="0,00"
 							value={draft.unitPriceRubles}
 						/>
+						{fieldErrorMessage("unitPriceRubles")}
 					</label> : entryKind === "expense" || entryKind === "transfer" ? <label className="field">
 						<span>Сумма, ₽</span>
 						<input
+							aria-label="Сумма, ₽"
+							disabled={pending}
+							{...fieldError("amountRubles")}
 							inputMode="decimal"
+							name="amountRubles"
 							onChange={(event) => updateDraft({ amountRubles: event.target.value })}
 							placeholder="0,00"
 							value={draft.amountRubles}
 						/>
+						{fieldErrorMessage("amountRubles")}
 					</label> : null}
 					</div>}
 
 					{draftTotal !== null ? (
 						<div className="direct-accounting-total">
 							<span>Итого</span>
-							<strong>{formatCompactMoneyCents(draftTotal)} ₽</strong>
+							<strong>{formatGroupedRubles(draftTotal)}</strong>
 						</div>
 					) : null}
 					{entryKind === "salary" && salaryPreview ? (
 						<div className="direct-accounting-salary-preview">
-							<span>Выручка за период <strong>{formatCompactMoneyCents(salaryPreview.baseRevenueCents)} ₽</strong></span>
-							<span>Зарплата <strong>{formatCompactMoneyCents(salaryPreview.amountCents)} ₽</strong></span>
+							<span>Выручка за период <strong>{formatGroupedRubles(salaryPreview.baseRevenueCents)}</strong></span>
+							<span>Зарплата <strong>{formatGroupedRubles(salaryPreview.amountCents)}</strong></span>
 						</div>
 					) : null}
 					{entryKind === "salary" && salaryPreviewData?.selection.revenueCents === 0 ? (
 						<p className="muted direct-accounting-salary-empty">За выбранный период продаж нет — зарплату рассчитать нельзя.</p>
 					) : null}
 
-					{formError ? <p className="form-error">{formError}</p> : null}
 					{mutationError ? <p className="form-error">{mutationError.message}</p> : null}
-					{successMessage ? <p className="direct-accounting-success"><Check aria-hidden size={15} />{successMessage}</p> : null}
+					{success ? (
+						<div className="direct-accounting-success">
+							<Check aria-hidden size={15} />
+							<output>{success.message}</output>
+							{savedOutsidePeriod ? (
+								<button className="direct-accounting-show-saved" disabled={pending} onClick={showSavedEntry} type="button">Показать запись</button>
+							) : null}
+						</div>
+					) : null}
 
 					<div className="direct-accounting-form-actions">
 					{editingEntry ? (
@@ -473,11 +593,7 @@ export function DirectAccountingHome({ online }: { online: boolean }) {
 				<section className="direct-accounting-ledger" aria-label={`${entryKindSubject(entryKind)} за выбранный период`}>
 					<div className="direct-accounting-ledger-toolbar">
 						<div className="direct-accounting-ledger-heading">
-							<h2>
-								<span className="direct-accounting-ledger-title-mobile">{formatEntriesPeriodTitle(entryKind, listSelection, listRange)}</span>
-								<span className="direct-accounting-ledger-title-desktop">{entryKindSubject(entryKind)}</span>
-							</h2>
-							<span>{formatOperationCount(visibleEntries.length)}</span>
+							<h2>{entryKindSubject(entryKind)}</h2>
 						</div>
 						<div className="direct-accounting-list-controls">
 					<SegmentedControl
@@ -533,50 +649,49 @@ export function DirectAccountingHome({ online }: { online: boolean }) {
 					</Popover.Root>
 						</div>
 					</div>
+					{visibleEntries.length ? (
+						<div className="direct-accounting-ledger-total">
+							<span>Итого · <span>{formatOperationCount(visibleEntries.length)}</span></span>
+							<strong>{formatLedgerTotal(entryKind, ledgerTotal)}</strong>
+						</div>
+					) : null}
 					{entriesLoading ? <p className="muted">Загрузка записей…</p> : null}
 					{entriesError ? <p className="form-error">{entriesError.message}</p> : null}
-					{!entriesLoading && visibleEntries.length === 0 ? <p className="direct-accounting-empty">За выбранный период операций нет.</p> : null}
+					{!entriesLoading && !entriesError && visibleEntries.length === 0 ? <p className="direct-accounting-empty">За выбранный период операций нет.</p> : null}
 					{visibleEntries.length ? (
-						<>
-							<div className="direct-accounting-ledger-columns direct-accounting-ledger-columns-mobile" aria-hidden>
-								<span>{entryKind === "sale" ? "Продажа" : entryKind === "receipt" ? "Приход" : entryKind === "expense" ? "Затрата" : entryKind === "salary" ? "Зарплата" : "Передача"}</span>
-								<span>{entryKind === "receipt" ? "Количество" : "Сумма"}</span>
-							</div>
-							<div className={`direct-accounting-ledger-columns direct-accounting-ledger-columns-desktop ${entryKind}`} aria-hidden>
-								<span>{entryKind === "salary" ? "Период" : "Дата"}</span>
-								<span>{entryKind === "transfer" ? "Кому / комментарий" : entryKind === "salary" ? "Сотрудник" : "Наименование"}</span>
-								{entryKind === "sale" ? <span>Количество</span> : null}
-								{entryKind === "sale" ? <span>Цена за кг</span> : null}
-								{entryKind === "salary" ? <span>Процент</span> : null}
-								{entryKind === "salary" ? <span>Выручка</span> : null}
-								<span>{entryKind === "receipt" ? "Количество" : "Сумма"}</span>
-								<span aria-hidden />
-							</div>
-						</>
+						<div className={`direct-accounting-ledger-columns-desktop ${entryKind}`} aria-hidden>
+							<span>{entryKind === "salary" ? "Период" : "Дата"}</span>
+							<span>{entryKind === "transfer" ? "Кому / комментарий" : entryKind === "salary" ? "Сотрудник" : "Наименование"}</span>
+							{entryKind === "sale" ? <span>Количество</span> : null}
+							{entryKind === "sale" ? <span>Цена за кг</span> : null}
+							{entryKind === "salary" ? <span>Процент</span> : null}
+							{entryKind === "salary" ? <span>Выручка</span> : null}
+							<span>{entryKind === "receipt" ? "Количество" : "Сумма"}</span>
+							<span aria-hidden />
+						</div>
 					) : null}
 					<div className="direct-accounting-rows">
 						{visibleEntries.map((entry) => (
-							<button className={`direct-accounting-row ${entry.kind}`} key={`${entry.kind}-${entry.id}`} onClick={() => beginEdit(entry)} type="button">
+							<button className={`direct-accounting-row ${entry.kind}`}
+								disabled={pending}
+								key={`${entry.kind}-${entry.id}`}
+								onClick={() => beginEdit(entry)}
+								ref={saved?.id === entry.id ? focusSavedEntry : undefined}
+								type="button">
 								<time className="direct-accounting-row-date" dateTime={entry.occurredOn}>{entry.kind === "salary" ? formatDateRange(entry.periodFrom, entry.periodTo) : formatNumericDate(entry.occurredOn)}</time>
 								<span className="direct-accounting-row-main">
 									<strong>{entryName(entry)}</strong>
 									<small>{formatEntryMeta(entry)}</small>
 								</span>
 								{entry.kind === "sale" ? <span className="direct-accounting-row-quantity">{formatQuantity(entry.quantityKg)} кг</span> : null}
-								{entry.kind === "sale" ? <span className="direct-accounting-row-price">{formatCompactMoneyCents(entry.unitPriceCents)} ₽</span> : null}
+								{entry.kind === "sale" ? <span className="direct-accounting-row-price">{formatGroupedRubles(entry.unitPriceCents)}</span> : null}
 								{entry.kind === "salary" ? <span className="direct-accounting-row-quantity">{formatRatePercent(entry.rateBasisPoints)}%</span> : null}
-								{entry.kind === "salary" ? <span className="direct-accounting-row-price">{formatCompactMoneyCents(entry.baseRevenueCents)} ₽</span> : null}
-								<strong className="direct-accounting-row-value">{entry.kind === "sale" ? `${formatCompactMoneyCents(entry.totalCents)} ₽` : entry.kind === "receipt" ? `+${formatQuantity(entry.quantityKg)} кг` : `${formatCompactMoneyCents(entry.amountCents)} ₽`}</strong>
+								{entry.kind === "salary" ? <span className="direct-accounting-row-price">{formatGroupedRubles(entry.baseRevenueCents)}</span> : null}
+								<strong className="direct-accounting-row-value">{entry.kind === "sale" ? formatGroupedRubles(entry.totalCents) : entry.kind === "receipt" ? `+${formatQuantity(entry.quantityKg)} кг` : formatGroupedRubles(entry.amountCents)}</strong>
 								<Pencil aria-hidden className="direct-accounting-row-edit" size={15} />
 							</button>
 						))}
 					</div>
-					{visibleEntries.length ? (
-						<div className="direct-accounting-ledger-total">
-							<span>За период</span>
-							<strong>{formatLedgerTotal(entryKind, ledgerTotal)}</strong>
-						</div>
-					) : null}
 				</section>
 			</div>
 		</section>
@@ -593,15 +708,26 @@ function emptyDraft(occurredOn: string): DirectAccountingDraft {
 	return { productName: "", occurredOn, quantityKg: "", unitPriceRubles: "", amountRubles: "", periodFrom: occurredOn, periodTo: occurredOn, ratePercent: "" };
 }
 
-function SalaryDateField({ label, value, min, max, onChange }: { label: string; value: string; min?: string; max: string; onChange: (value: string) => void }) {
+function SalaryDateField({ disabled, errorMessage, inputProps, name, label, value, min, max, onChange }: {
+	disabled: boolean;
+	errorMessage: ReactNode;
+	inputProps: { "aria-invalid"?: boolean; "aria-describedby"?: string };
+	name: "periodFrom" | "periodTo";
+	label: string;
+	value: string;
+	min?: string;
+	max: string;
+	onChange: (value: string) => void;
+}) {
 	return (
 		<label className="field">
 			<span>{label}</span>
 			<span className="direct-accounting-date-control">
 				<span>{formatNumericDate(value)}</span>
 				<CalendarDays aria-hidden size={14} />
-				<input aria-label={label} max={max} min={min} onChange={(event) => onChange(event.target.value)} required type="date" value={value} />
+				<input aria-label={label} disabled={disabled} {...inputProps} max={max} min={min} name={name} onChange={(event) => onChange(event.target.value)} required type="date" value={value} />
 			</span>
+			{errorMessage}
 		</label>
 	);
 }
@@ -650,23 +776,6 @@ function validateListRange(dateFrom: string, dateTo: string, today: string): str
 	return null;
 }
 
-function formatEntriesPeriodTitle(
-	kind: EntryKind,
-	selection: EntriesListSelection,
-	range: { dateFrom: string; dateTo: string } | null,
-): string {
-	const subject = entryKindSubject(kind);
-	if (selection.mode === "preset") {
-		if (selection.period === "day") return `${subject} сегодня`;
-		if (selection.period === "all") return `${subject} за всё время`;
-		return `${subject} за 30 дней`;
-	}
-	if (!range) return `${subject} за всё время`;
-	return range.dateFrom === range.dateTo
-		? `${subject} за ${formatDate(range.dateFrom)}`
-		: `${subject}: ${formatDateRange(range.dateFrom, range.dateTo)}`;
-}
-
 function formatNumericDate(value: string): string {
 	const [year, month, day] = value.split("-");
 	return year && month && day ? `${day}.${month}.${year}` : "Выберите дату";
@@ -690,9 +799,9 @@ function entryName(entry: DirectAccountingEntry): string {
 }
 
 function formatEntryMeta(entry: DirectAccountingEntry): string {
-	if (entry.kind === "expense" || entry.kind === "transfer") return formatDate(entry.occurredOn);
-	if (entry.kind === "salary") return `${formatDateRange(entry.periodFrom, entry.periodTo)} · ${formatRatePercent(entry.rateBasisPoints)}% от ${formatCompactMoneyCents(entry.baseRevenueCents)} ₽`;
-	return `${formatDate(entry.occurredOn)} · ${formatQuantity(entry.quantityKg)} кг${entry.kind === "sale" ? ` × ${formatCompactMoneyCents(entry.unitPriceCents)} ₽` : ""}`;
+	if (entry.kind === "expense" || entry.kind === "transfer" || entry.kind === "receipt") return formatDate(entry.occurredOn);
+	if (entry.kind === "salary") return `${formatDateRange(entry.periodFrom, entry.periodTo)} · ${formatRatePercent(entry.rateBasisPoints)}% от ${formatGroupedRubles(entry.baseRevenueCents)}`;
+	return `${formatDate(entry.occurredOn)} · ${formatQuantity(entry.quantityKg)} кг × ${formatGroupedRubles(entry.unitPriceCents)}/кг`;
 }
 
 function entryKindSubject(kind: EntryKind): string {
@@ -712,5 +821,5 @@ function formatRatePercent(rateBasisPoints: number): string {
 }
 
 function formatLedgerTotal(kind: EntryKind, total: number): string {
-	return kind === "receipt" ? `${formatQuantity(total)} кг` : `${formatCompactMoneyCents(total)} ₽`;
+	return kind === "receipt" ? `${formatQuantity(total)} кг` : formatGroupedRubles(total);
 }

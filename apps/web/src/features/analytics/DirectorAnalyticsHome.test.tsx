@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ComponentProps } from "react";
-import { DirectorAnalyticsHome } from "./DirectorAnalyticsHome";
+import type { ReactNode } from "react";
+import { DirectAccountingDashboard, DirectorAnalyticsHome } from "./DirectorAnalyticsHome";
 
 const analyticsResponse = {
 	filters: {
@@ -160,6 +160,19 @@ const directAccountingEntriesResponse = {
 			createdAt: "2026-09-08T05:30:00.000Z",
 			updatedAt: "2026-09-08T05:30:00.000Z",
 		},
+		{
+			kind: "salary",
+			id: "salary-1",
+			employeeName: "Иван Петров",
+			periodFrom: "2026-09-01",
+			periodTo: "2026-09-08",
+			occurredOn: "2026-09-08",
+			rateBasisPoints: 1000,
+			baseRevenueCents: 120_000,
+			amountCents: 12_000,
+			createdAt: "2026-09-08T06:00:00.000Z",
+			updatedAt: "2026-09-08T06:00:00.000Z",
+		},
 	],
 };
 
@@ -172,7 +185,7 @@ function jsonResponse(body: unknown, status = 200) {
 	});
 }
 
-function renderAnalytics(props: ComponentProps<typeof DirectorAnalyticsHome> = {}) {
+function renderAnalytics(screen: ReactNode = <DirectorAnalyticsHome />) {
 	const queryClient = new QueryClient({
 		defaultOptions: {
 			queries: {
@@ -183,7 +196,7 @@ function renderAnalytics(props: ComponentProps<typeof DirectorAnalyticsHome> = {
 
 	return render(
 		<QueryClientProvider client={queryClient}>
-			<DirectorAnalyticsHome {...props} />
+			{screen}
 		</QueryClientProvider>,
 	);
 }
@@ -299,19 +312,18 @@ describe("DirectorAnalyticsHome", () => {
 		expect(screen.getByText("250 ₽")).toBeTruthy();
 		expect(screen.getByText("Передано")).toBeTruthy();
 		expect(screen.getByText("500 ₽")).toBeTruthy();
-		expect(screen.getByText("Зарплата")).toBeTruthy();
-		expect(screen.getByText("120 ₽")).toBeTruthy();
-		expect(screen.getByText("Остаток товара")).toBeTruthy();
+		expect(screen.queryByText("Зарплата")).toBeNull();
+		expect(screen.queryByText("120 ₽")).toBeNull();
+		expect(screen.getByText("Остаток на конец периода")).toBeTruthy();
 		expect(screen.getAllByText("1,2 кг").length).toBeGreaterThanOrEqual(2);
 		expect(await screen.findByText("Денежные операции")).toBeTruthy();
 		const revenueToggle = screen.getByRole("checkbox", { name: "Выручка" }) as HTMLInputElement;
 		const expensesToggle = screen.getByRole("checkbox", { name: "Затраты" }) as HTMLInputElement;
 		const transfersToggle = screen.getByRole("checkbox", { name: "Передача" }) as HTMLInputElement;
-		const salariesToggle = screen.getByRole("checkbox", { name: "Зарплата" }) as HTMLInputElement;
+		expect(screen.queryByRole("checkbox", { name: "Зарплата" })).toBeNull();
 		expect(revenueToggle.checked).toBe(true);
 		expect(expensesToggle.checked).toBe(false);
 		expect(transfersToggle.checked).toBe(false);
-		expect(salariesToggle.checked).toBe(false);
 		fireEvent.click(expensesToggle);
 		fireEvent.click(transfersToggle);
 		expect(expensesToggle.checked).toBe(true);
@@ -339,20 +351,25 @@ describe("DirectorAnalyticsHome", () => {
 		});
 	});
 
-	it("opens the director home in direct accounting mode", async () => {
+	it("loads the director home without production analytics", async () => {
 		const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
 			const url = String(input);
 			if (url.includes("/direct-accounting/statistics")) return jsonResponse(directAccountingResponse);
 			if (url.includes("/direct-accounting/entries")) return jsonResponse(directAccountingEntriesResponse);
-			return jsonResponse(analyticsResponse);
+			return jsonResponse({ message: "Недоступно" }, 500);
 		});
 		vi.stubGlobal("fetch", fetchMock);
 
-		renderAnalytics({ initialViewMode: "directAccounting", title: "Главная" });
+		const openJournal = vi.fn();
+		renderAnalytics(<DirectAccountingDashboard accountAction={<button>Аккаунт</button>} onOpenAllOperations={openJournal} />);
 
 		expect(await screen.findByRole("heading", { name: "Главная" })).toBeTruthy();
-		expect(screen.getByRole("button", { name: "Вернуться к основной аналитике" }).getAttribute("aria-pressed")).toBe("true");
+		expect(screen.queryByRole("button", { name: "Вернуться к основной аналитике" })).toBeNull();
+		expect(screen.getByRole("button", { name: "Аккаунт" })).toBeTruthy();
 		expect(await screen.findByText("Икра кеты")).toBeTruthy();
+		fireEvent.click(await screen.findByRole("button", { name: "Журнал →" }));
+		expect(openJournal).toHaveBeenCalledOnce();
+		expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/analytics/director"))).toBe(false);
 		expect(fetchMock.mock.calls.some(([input]) => String(input).includes("detailPeriod=month"))).toBe(true);
 	});
 });

@@ -5,6 +5,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { AlertTriangle, Banknote, CalendarDays, ChevronDown, Clock3, Factory, NotebookPen, RefreshCw, Vault, WalletCards } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useId, useMemo, useReducer, useState, type ReactNode } from "react";
+import { DIRECT_ACCOUNTING_SALARY_VISIBLE } from "../../lib/direct-accounting-visibility";
 import {
 	type DirectAccountingEntry,
 	type DirectAccountingEntriesQuery,
@@ -419,7 +420,7 @@ function DirectorAnalyticsView({
 	);
 	if (viewMode === "directAccounting") {
 		return (
-			<section className="direct-accounting-standalone" aria-label="Статистика прямого учета">
+			<section className="direct-accounting-standalone" aria-label="Статистика учёта">
 				<DirectAccountingAnalytics
 					onOpenAllOperations={onOpenDirectAccounting}
 					onReturnToMain={() => onViewModeChange("production")}
@@ -476,12 +477,34 @@ function AnalyticsTabbedPanel({
 	);
 }
 
+export function DirectAccountingDashboard({
+	accountAction,
+	onOpenAllOperations,
+}: {
+	accountAction: ReactNode;
+	onOpenAllOperations: () => void;
+}) {
+	return (
+		<section className="screen-stack director-home director-dashboard">
+			<header className="director-dashboard-header">
+				<h1>Главная</h1>
+				{accountAction}
+			</header>
+			<div className="director-dashboard-body">
+				<section className="direct-accounting-standalone" aria-label="Статистика учёта">
+					<DirectAccountingAnalytics onOpenAllOperations={onOpenAllOperations} />
+				</section>
+			</div>
+		</section>
+	);
+}
+
 function DirectAccountingAnalytics({
 	onOpenAllOperations,
 	onReturnToMain,
 }: {
 	onOpenAllOperations: (() => void) | undefined;
-	onReturnToMain: () => void;
+	onReturnToMain?: () => void;
 }) {
 	const today = formatBusinessDateInputValue(new Date().toISOString());
 	const [selection, setSelection] = useState<DirectAccountingPeriodSelection>({ mode: "preset", period: "month" });
@@ -500,18 +523,16 @@ function DirectAccountingAnalytics({
 	} = useQuery({
 		queryKey: ["direct-accounting", "statistics", statisticsQueryInput],
 		queryFn: () => getDirectAccountingStatistics(statisticsQueryInput),
-		placeholderData: (previousData) => previousData,
 	});
 	const entriesQuery: DirectAccountingEntriesQuery | null = data
 		? selection.mode === "preset" && selection.period === "all"
 			? { all: true }
 			: { dateFrom: data.filters.dateFrom, dateTo: data.filters.dateTo }
 		: null;
-	const { data: entriesData } = useQuery({
+	const { data: entriesData, isLoading: entriesLoading, isError: entriesError, refetch: refetchEntries } = useQuery({
 		queryKey: ["direct-accounting", "analytics-entries", entriesQuery],
 		queryFn: () => listDirectAccountingEntries(entriesQuery!),
 		enabled: Boolean(entriesQuery),
-		placeholderData: (previousData) => previousData,
 	});
 	const entries = Array.isArray(entriesData?.entries) ? entriesData.entries : EMPTY_DIRECT_ACCOUNTING_ENTRIES;
 	const chartData = useMemo(
@@ -554,12 +575,12 @@ function DirectAccountingAnalytics({
 	return (
 		<div className="direct-accounting-analytics">
 			<div className="direct-accounting-desktop-toolbar">
-				<AccountingModeSwitch directAccounting onChange={(directAccounting) => {
+				{onReturnToMain ? <AccountingModeSwitch directAccounting onChange={(directAccounting) => {
 					if (!directAccounting) onReturnToMain();
-				}} />
+				}} /> : null}
 				<div className="direct-accounting-analytics-controls">
 					<SegmentedControl
-					ariaLabel="Период прямого учета"
+					ariaLabel="Период учёта"
 					className="direct-accounting-period-control"
 					items={DIRECT_ACCOUNTING_PERIOD_OPTIONS}
 					onChange={selectPresetPeriod}
@@ -584,7 +605,7 @@ function DirectAccountingAnalytics({
 					<Popover.Portal>
 					<Popover.Content
 						align="end"
-						aria-label="Выбор периода прямого учета"
+						aria-label="Выбор периода учёта"
 						className="director-dashboard-period-picker direct-accounting-period-picker"
 						collisionPadding={12}
 						id="direct-accounting-period-picker"
@@ -592,7 +613,7 @@ function DirectAccountingAnalytics({
 					>
 						<p className="direct-accounting-period-hint">Выберите один день или диапазон</p>
 						<DateRangePickerPanel
-							ariaLabel="Календарь прямого учета"
+							ariaLabel="Календарь учёта"
 							dateFrom={customDateFrom}
 							dateTo={customDateTo}
 							error={customPeriodError}
@@ -620,7 +641,7 @@ function DirectAccountingAnalytics({
 			{statisticsError ? (
 				<div className="director-dashboard-message error">
 					<AlertTriangle aria-hidden size={18} />
-					<span>Не удалось загрузить прямой учет.</span>
+					<span>Не удалось загрузить статистику учёта.</span>
 					<button onClick={() => void refetchStatistics()} type="button">Повторить</button>
 				</div>
 			) : null}
@@ -629,7 +650,7 @@ function DirectAccountingAnalytics({
 				<>
 					<section className="direct-accounting-summary" aria-label="Итоги выбранного периода">
 						<div className={data.selection.balanceQuantityKg < 0 ? "negative" : ""}>
-							<span>Остаток товара</span>
+							<span>Остаток на конец периода</span>
 							<strong>{formatQuantity(data.selection.balanceQuantityKg)} кг</strong>
 							{data.selection.balanceQuantityKg < 0 ? <small>Расхождение</small> : null}
 						</div>
@@ -653,39 +674,49 @@ function DirectAccountingAnalytics({
 							<span>Продано</span>
 							<strong>{formatQuantity(data.selection.quantityKg)} кг</strong>
 						</div>
-						<div className="direct-accounting-salary-total">
-							<span>Зарплата</span>
-							<strong>{formatGroupedRubles(data.selection.salariesCents)}</strong>
-						</div>
+						{DIRECT_ACCOUNTING_SALARY_VISIBLE ? (
+							<div className="direct-accounting-salary-total">
+								<span>Зарплата</span>
+								<strong>{formatGroupedRubles(data.selection.salariesCents)}</strong>
+							</div>
+						) : null}
 					</section>
 
 					<div className="direct-accounting-desktop-panels">
-						<DirectAccountingMoneyChart
-							data={chartData}
-							formatAxisMoney={formatChartAxisMoney}
-							formatMoney={formatRubles}
-						/>
-						<DirectAccountingRecentOperations entries={entries} onOpenAll={onOpenAllOperations} />
+						{entriesLoading ? <p className="muted" role="status">Загрузка операций…</p> : entriesError ? (
+							<div className="director-dashboard-message error">
+								<span>Не удалось загрузить операции.</span>
+								<button onClick={() => void refetchEntries()} type="button">Повторить</button>
+							</div>
+						) : <>
+							<DirectAccountingMoneyChart
+								data={chartData}
+								formatAxisMoney={formatChartAxisMoney}
+								formatMoney={formatGroupedRubles}
+							/>
+							<DirectAccountingRecentOperations entries={entries} onOpenAll={onOpenAllOperations} />
+						</>}
 					</div>
 
 					<section className="direct-accounting-product-stats" aria-label="Остатки по товарам">
 						<h2>Остатки по товарам</h2>
 						<div className="direct-accounting-product-stats-head">
-							<span>Наименование</span>
-							<span>Приход</span>
-							<span>Продано</span>
-							<span>Выручка</span>
+							<span>Товар</span>
+							<span className="direct-accounting-product-value">Приход</span>
+							<span className="direct-accounting-product-value">Продано</span>
+							<span className="direct-accounting-product-value">Выручка</span>
 							<span>Остаток</span>
 						</div>
 						{data.byProduct.map((row) => (
 							<div className="direct-accounting-product-stat" key={row.productName.toLocaleLowerCase("ru-RU")}>
 								<div className="direct-accounting-product-stat-main">
 									<strong>{row.productName}</strong>
-									<small>Приход {formatQuantity(row.receivedQuantityKg)} кг · Продано {formatQuantity(row.quantityKg)} кг · {formatRubles(row.revenueCents)}</small>
+									<small>Приход {formatQuantity(row.receivedQuantityKg)} кг · Продано {formatQuantity(row.quantityKg)} кг</small>
+									<small>Выручка {formatGroupedRubles(row.revenueCents)}</small>
 								</div>
 								<span className="direct-accounting-product-value">{formatQuantity(row.receivedQuantityKg)} кг</span>
 								<span className="direct-accounting-product-value">{formatQuantity(row.quantityKg)} кг</span>
-								<span className="direct-accounting-product-value">{formatRubles(row.revenueCents)}</span>
+								<span className="direct-accounting-product-value">{formatGroupedRubles(row.revenueCents)}</span>
 								<div className={row.balanceQuantityKg < 0 ? "direct-accounting-balance negative" : "direct-accounting-balance"}>
 									<strong>{formatQuantity(row.balanceQuantityKg)} кг</strong>
 									{row.balanceQuantityKg < 0 ? <small>Расхождение</small> : null}
@@ -737,13 +768,15 @@ function DirectAccountingRecentOperations({
 	entries: DirectAccountingEntry[];
 	onOpenAll: (() => void) | undefined;
 }) {
+	const visibleEntries = DIRECT_ACCOUNTING_SALARY_VISIBLE ? entries : entries.filter(({ kind }) => kind !== "salary");
+
 	return (
 		<section className="direct-accounting-recent-panel" aria-labelledby="direct-accounting-recent-title">
 			<div className="direct-accounting-panel-heading">
 				<div>
 					<h2 id="direct-accounting-recent-title">Последние операции</h2>
 				</div>
-				{onOpenAll ? <button className="direct-accounting-open-all" onClick={onOpenAll} type="button">Все операции →</button> : null}
+				{onOpenAll ? <button className="direct-accounting-open-all" onClick={onOpenAll} type="button">Журнал →</button> : null}
 			</div>
 			<div className="direct-accounting-recent-head" aria-hidden>
 				<span>Дата</span>
@@ -752,9 +785,9 @@ function DirectAccountingRecentOperations({
 				<span>Сумма / кол-во</span>
 			</div>
 			<div className="direct-accounting-recent-rows">
-				{entries.slice(0, 7).map((entry) => (
+				{visibleEntries.slice(0, 7).map((entry) => (
 					<div className="direct-accounting-recent-row" key={`${entry.kind}-${entry.id}`}>
-						<time dateTime={entry.createdAt}>
+						<time dateTime={entry.occurredOn}>
 							<span>{DIRECT_ACCOUNTING_DATE_FORMATTER.format(parseDateOnlyUtc(entry.occurredOn))}</span>
 						</time>
 						<strong className={entry.kind}>{directAccountingEntryLabel(entry.kind)}</strong>
@@ -762,7 +795,7 @@ function DirectAccountingRecentOperations({
 						<b>{directAccountingEntryValue(entry)}</b>
 					</div>
 				))}
-				{entries.length === 0 ? <p className="director-dashboard-empty">Операций за период нет</p> : null}
+				{visibleEntries.length === 0 ? <p className="director-dashboard-empty">Операций за период нет</p> : null}
 			</div>
 		</section>
 	);
@@ -840,9 +873,9 @@ function directAccountingEntryDescription(entry: DirectAccountingEntry): string 
 }
 
 function directAccountingEntryValue(entry: DirectAccountingEntry): string {
-	if (entry.kind === "sale") return formatRubles(entry.totalCents);
+	if (entry.kind === "sale") return formatGroupedRubles(entry.totalCents);
 	if (entry.kind === "receipt") return `+${formatQuantity(entry.quantityKg)} кг`;
-	return `−${formatRubles(entry.amountCents)}`;
+	return `−${formatGroupedRubles(entry.amountCents)}`;
 }
 
 function OverviewAnalytics({ data }: { data: DirectorAnalyticsResponse }) {

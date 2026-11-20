@@ -1,9 +1,10 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
+import * as Popover from "@radix-ui/react-popover";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronRight, Eye, EyeOff, KeyRound, LogOut, X, type LucideIcon } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { ChevronRight, CircleUserRound, Eye, EyeOff, KeyRound, LogOut, X, type LucideIcon } from "lucide-react";
+import { FormEvent, useRef, useState } from "react";
 import { changeOwnPassword, type CurrentActor } from "../../lib/api-client";
 import { toUserErrorMessage } from "../../lib/error-messages";
 import { ROLE_LABELS } from "../../lib/role-labels";
@@ -27,6 +28,74 @@ type MenuRow = {
 	tone?: "default" | "danger";
 	trailing?: string;
 };
+
+export function DirectorAccountButton({
+	actor,
+	logout,
+	logoutPending,
+	onActionSuccess,
+	online,
+}: Omit<AccountMoreSectionProps, "sectionId">) {
+	const [menuOpen, setMenuOpen] = useState(false);
+	const [passwordOpen, setPasswordOpen] = useState(false);
+	const trigger = useRef<HTMLButtonElement>(null);
+	const openingPassword = useRef(false);
+
+	function openPassword() {
+		openingPassword.current = true;
+		setMenuOpen(false);
+		setPasswordOpen(true);
+	}
+
+	return (
+		<>
+			<Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
+				<Popover.Trigger className="icon-button director-account-button" aria-label="Профиль" ref={trigger} type="button">
+					<CircleUserRound aria-hidden size={22} />
+				</Popover.Trigger>
+				<Popover.Portal>
+					<Popover.Content
+						align="end"
+						aria-label="Профиль"
+						className="director-account-menu"
+						collisionPadding={12}
+						onCloseAutoFocus={(event) => {
+							if (openingPassword.current) {
+								event.preventDefault();
+								openingPassword.current = false;
+							}
+						}}
+						sideOffset={8}
+					>
+						<div className="director-account-menu-identity">
+							<strong>{actor.displayName}</strong>
+							<span>{ROLE_LABELS[actor.role]} · @{actor.login}</span>
+						</div>
+						<button disabled={!online} onClick={openPassword} type="button">
+							<KeyRound aria-hidden size={17} />
+							<span>Сменить пароль</span>
+							{!online ? <small>Нет сети</small> : null}
+						</button>
+						<button className="director-account-menu-logout" disabled={logoutPending} onClick={logout} type="button">
+							<LogOut aria-hidden size={17} />
+							<span>{logoutPending ? "Выходим" : "Выйти"}</span>
+						</button>
+					</Popover.Content>
+				</Popover.Portal>
+			</Popover.Root>
+			<ChangePasswordDialog
+				onCloseAutoFocus={(event) => {
+					event.preventDefault();
+					trigger.current?.focus({ preventScroll: true });
+				}}
+				onOpenChange={setPasswordOpen}
+				onSuccess={() => onActionSuccess("Пароль изменен")}
+				online={online}
+				open={passwordOpen}
+			/>
+		</>
+	);
+}
 
 export function AccountMoreSection({
 	actor,
@@ -110,11 +179,13 @@ function AccountMoreRow({ row }: { row: MenuRow }) {
 }
 
 function ChangePasswordDialog({
+	onCloseAutoFocus,
 	onOpenChange,
 	onSuccess,
 	online,
 	open,
 }: {
+	onCloseAutoFocus?: (event: Event) => void;
 	onOpenChange: (open: boolean) => void;
 	onSuccess: () => void;
 	online: boolean;
@@ -182,7 +253,7 @@ function ChangePasswordDialog({
 		>
 			<Dialog.Portal>
 				<Dialog.Overlay className="operation-dialog-overlay" />
-				<Dialog.Content className="operation-dialog account-password-dialog">
+				<Dialog.Content aria-describedby={undefined} className="operation-dialog account-password-dialog" onCloseAutoFocus={onCloseAutoFocus}>
 					<div className="operation-dialog-heading">
 						<div>
 							<Dialog.Title>Сменить пароль</Dialog.Title>

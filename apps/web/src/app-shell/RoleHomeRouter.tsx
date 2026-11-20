@@ -2,7 +2,8 @@
 
 import { Settings, type LucideIcon } from "lucide-react";
 import { CatalogHome } from "../features/catalog/CatalogHome";
-import { DirectorAnalyticsHome, type DirectorPeriodSelection } from "../features/analytics/DirectorAnalyticsHome";
+import { DirectorAccountButton } from "../features/account/AccountMoreSection";
+import { DirectAccountingDashboard, DirectorAnalyticsHome, type DirectorPeriodSelection } from "../features/analytics/DirectorAnalyticsHome";
 import { ClientsHome } from "../features/clients/ClientsHome";
 import { CourierBalanceHome } from "../features/courier/CourierBalanceHome";
 import { CourierLoadHome } from "../features/courier/CourierLoadHome";
@@ -52,6 +53,29 @@ export function RoleHomeRouter({
 	onDirectorAnalyticsPeriodSelectionChange,
 	onTabChange,
 }: RoleHomeRouterProps) {
+	if (actor.role === "director" && (activeTab === "home" || activeTab === "direct-accounting")) {
+		const accountAction = (
+			<DirectorAccountButton
+				actor={actor}
+				logout={logout}
+				logoutPending={logoutPending}
+				onActionSuccess={onStatusSuccess}
+				online={online}
+			/>
+		);
+		if (!actor.permissions.includes("direct_accounting.manage")) {
+			return (
+				<section className="screen-stack">
+					<header className="direct-accounting-header"><h1>Главная</h1>{accountAction}</header>
+					<p className="muted">Учёт недоступен для текущей роли.</p>
+				</section>
+			);
+		}
+		return activeTab === "home"
+			? <DirectAccountingDashboard accountAction={accountAction} onOpenAllOperations={() => onTabChange("direct-accounting")} />
+			: <DirectAccountingHome accountAction={accountAction} online={online} />;
+	}
+
 	if (actor.role === "director" && activeTab === "more") {
 		return (
 			<DirectorMoreHome
@@ -153,14 +177,6 @@ export function RoleHomeRouter({
 	}
 
 	if (
-		activeTab === "direct-accounting"
-		&& actor.role === "director"
-		&& actor.permissions.includes("direct_accounting.manage")
-	) {
-		return <DirectAccountingHome online={online} />;
-	}
-
-	if (
 		activeTab === "workshop"
 		&& actor.role === "director"
 		&& actor.permissions.includes("production.manage")
@@ -193,17 +209,15 @@ export function RoleHomeRouter({
 	}
 
 	if (
-		(activeTab === "analytics" || activeTab === "home")
+		activeTab === "analytics"
 		&& actor.role === "director"
 		&& actor.permissions.includes("director.analytics.read")
 	) {
 		return (
 			<DirectorAnalyticsHome
 				initialPeriodSelection={directorAnalyticsPeriodSelection}
-				initialViewMode={activeTab === "home" ? "directAccounting" : "production"}
 				onOpenDirectAccounting={() => onTabChange("direct-accounting")}
 				onPeriodSelectionChange={onDirectorAnalyticsPeriodSelectionChange}
-				title={activeTab === "home" ? "Главная" : "Аналитика"}
 			/>
 		);
 	}

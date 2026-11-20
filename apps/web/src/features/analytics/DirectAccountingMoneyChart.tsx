@@ -2,6 +2,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { DIRECT_ACCOUNTING_SALARY_VISIBLE } from "../../lib/direct-accounting-visibility";
 
 type ChartPoint = {
 	label: string;
@@ -35,7 +36,8 @@ export default function DirectAccountingMoneyChart({
 		transfersCents: false,
 		salariesCents: false,
 	});
-	const activeSeries = MONEY_SERIES.filter((series) => visibleSeries[series.key]);
+	const availableSeries = MONEY_SERIES.filter(({ key }) => DIRECT_ACCOUNTING_SALARY_VISIBLE || key !== "salariesCents");
+	const activeSeries = availableSeries.filter((series) => visibleSeries[series.key]);
 	const hasActivity = data.some((point) => activeSeries.some((series) => point[series.key] !== 0));
 	const baseBarSize = data.length <= 7 ? 28 : data.length <= 14 ? 20 : 16;
 	const barSize = activeSeries.length === 1
@@ -50,7 +52,7 @@ export default function DirectAccountingMoneyChart({
 				<h2 id="direct-accounting-chart-title">Денежные операции</h2>
 			</div>
 			<div className="direct-accounting-chart-series" aria-label="Показатели графика">
-				{MONEY_SERIES.map((series) => (
+				{availableSeries.map((series) => (
 					<label
 						key={series.key}
 						style={{ "--chart-series-color": series.color } as CSSProperties}

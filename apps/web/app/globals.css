@@ -978,13 +978,9 @@ input[type="search"]::-webkit-search-decoration {
 	gap: 14px;
 }
 
-.direct-accounting-ledger-title-desktop,
-.direct-accounting-ledger-columns-desktop,
 .direct-accounting-row-date,
 .direct-accounting-row-quantity,
-.direct-accounting-row-price,
-.direct-accounting-total,
-.direct-accounting-ledger-total {
+.direct-accounting-row-price {
 	display: none;
 }
 
@@ -993,8 +989,29 @@ input[type="search"]::-webkit-search-decoration {
 .direct-accounting-ledger-heading,
 .direct-accounting-form-actions,
 .direct-accounting-success {
+	flex-wrap: wrap;
 	display: flex;
 	align-items: center;
+}
+
+.direct-accounting-show-saved {
+	border: 0;
+	background: transparent;
+	color: inherit;
+	padding: 4px 0;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.direct-accounting-field-error {
+	color: var(--state-danger-text);
+	font-size: 12px;
+	font-weight: var(--font-weight-label);
+}
+
+.direct-accounting-form .field:has([aria-invalid="true"]) input,
+.direct-accounting-form .direct-accounting-date-control:has([aria-invalid="true"]) {
+	border-color: var(--state-danger-text);
 }
 
 .direct-accounting-header {
@@ -1046,23 +1063,11 @@ input[type="search"]::-webkit-search-decoration {
 	min-height: 34px;
 }
 
-.direct-accounting-form-title {
-	display: flex;
-	align-items: baseline;
-	gap: 9px;
-}
-
 .direct-accounting-form-title h2 {
 	margin: 0;
 	color: var(--text-muted);
 	font-size: 12px;
 	font-weight: var(--font-weight-label);
-}
-
-.direct-accounting-form-title strong {
-	font-size: 18px;
-	font-weight: var(--font-weight-emphasis);
-	font-variant-numeric: tabular-nums;
 }
 
 .direct-accounting-reset,
@@ -1094,6 +1099,7 @@ input[type="search"]::-webkit-search-decoration {
 
 .direct-accounting-entry-type {
 	width: 100%;
+	gap: 2px;
 	border: 1px solid var(--line);
 	border-radius: 9px;
 	background: var(--surface-muted);
@@ -1275,8 +1281,6 @@ input[type="search"]::-webkit-search-decoration {
 }
 
 .direct-accounting-ledger-heading {
-	justify-content: space-between;
-	gap: 12px;
 	border-bottom: 1px solid var(--line);
 	padding-bottom: 8px;
 }
@@ -1286,12 +1290,6 @@ input[type="search"]::-webkit-search-decoration {
 	font-size: 16px;
 	font-weight: var(--font-weight-emphasis);
 	line-height: 1.2;
-}
-
-.direct-accounting-ledger-heading > span {
-	color: var(--text-muted);
-	font-size: 12px;
-	font-weight: var(--font-weight-label);
 }
 
 .direct-accounting-rows {
@@ -1317,17 +1315,129 @@ input[type="search"]::-webkit-search-decoration {
 	border-radius: 7px;
 }
 
-.direct-accounting-ledger-columns {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	gap: 12px;
-	padding: 3px 24px 0 2px;
-	color: var(--text-muted);
-	font-size: 10px;
+.direct-accounting-ledger-columns-desktop {
+	display: none;
 }
 
-.direct-accounting-ledger-columns span:last-child {
+.direct-accounting-total,
+.direct-accounting-ledger-total {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 10px;
+	font-size: 13px;
+}
+
+.direct-accounting-total span,
+.direct-accounting-ledger-total span {
+	color: var(--text-muted);
+}
+
+.direct-accounting-total strong,
+.direct-accounting-ledger-total strong {
+	font-variant-numeric: tabular-nums;
+}
+
+.direct-accounting-ledger-total {
+	align-items: center;
+	min-height: 40px;
+	border-radius: 8px;
+	background: var(--surface-muted);
+	padding: 8px 10px;
+}
+
+.direct-accounting-ledger-total strong {
+	color: var(--base-black);
+	font-size: 16px;
 	text-align: right;
+}
+
+.director-account-button.icon-button {
+	border: 0;
+	background: transparent;
+}
+
+.director-account-button[data-state="open"] {
+	color: var(--state-success-text);
+}
+
+.director-account-button:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: -4px;
+}
+
+.director-account-menu {
+	z-index: 20;
+	display: grid;
+	width: min(252px, var(--radix-popover-content-available-width, calc(100vw - 24px)));
+	max-height: var(--radix-popover-content-available-height);
+	overflow-y: auto;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: var(--base-white);
+	box-shadow: 0 12px 32px rgb(0 0 0 / 12%);
+	padding: 5px;
+}
+
+.director-account-menu-identity {
+	display: grid;
+	gap: 4px;
+	margin: 0 4px 4px;
+	border-bottom: 1px solid var(--line);
+	padding: 9px 7px 10px;
+	overflow-wrap: anywhere;
+}
+
+.director-account-menu-identity strong {
+	font-size: 14px;
+	font-weight: var(--font-weight-emphasis);
+}
+
+.director-account-menu-identity span,
+.director-account-menu small {
+	color: var(--text-muted);
+	font-size: 12px;
+}
+
+.director-account-menu button {
+	display: flex;
+	min-height: 44px;
+	align-items: center;
+	gap: 10px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--base-black);
+	padding: 6px 11px;
+	font-size: 13px;
+	font-weight: var(--font-weight-label);
+	text-align: left;
+}
+
+.director-account-menu button svg {
+	flex: 0 0 auto;
+}
+
+.director-account-menu button small {
+	margin-inline-start: auto;
+}
+
+.director-account-menu button:hover:not(:disabled),
+.director-account-menu button:focus-visible {
+	background: var(--surface-muted);
+}
+
+.director-account-menu button:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: -2px;
+}
+
+.director-account-menu button:disabled {
+	color: var(--text-muted);
+}
+
+.director-account-menu .director-account-menu-logout {
+	color: var(--state-danger-text);
 }
 
 .direct-accounting-row {
@@ -1351,6 +1461,11 @@ input[type="search"]::-webkit-search-decoration {
 	white-space: nowrap;
 }
 
+.direct-accounting-row:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: -2px;
+}
+
 .direct-accounting-row.receipt > strong {
 	color: var(--state-success-text);
 }
@@ -1372,11 +1487,14 @@ input[type="search"]::-webkit-search-decoration {
 }
 
 .direct-accounting-row-main strong {
+	overflow-wrap: anywhere;
+	white-space: normal;
 	font-size: 14px;
 	font-weight: var(--font-weight-emphasis);
 }
 
 .direct-accounting-row-main small {
+	white-space: normal;
 	margin-top: 4px;
 	color: var(--text-muted);
 	font-size: 11px;
@@ -1400,10 +1518,6 @@ input[type="search"]::-webkit-search-decoration {
 }
 
 .director-dashboard-mode-switch {
-	display: none;
-}
-
-.director-sidebar-account {
 	display: none;
 }
 
@@ -1585,9 +1699,11 @@ input[type="search"]::-webkit-search-decoration {
 .direct-accounting-balance strong,
 .direct-accounting-balance small {
 	display: block;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	overflow-wrap: anywhere;
+}
+
+.direct-accounting-product-stat {
+	padding-block: 8px;
 }
 
 .direct-accounting-product-stat-main strong,
@@ -1599,7 +1715,7 @@ input[type="search"]::-webkit-search-decoration {
 .direct-accounting-balance small {
 	margin-top: 3px;
 	color: var(--text-muted);
-	font-size: 10px;
+	font-size: 11px;
 }
 
 .direct-accounting-balance.negative strong,
@@ -1676,61 +1792,8 @@ input[type="search"]::-webkit-search-decoration {
 		color: var(--base-white);
 	}
 
-	.director-shell .bottom-nav button:last-of-type {
-		margin-top: auto;
-	}
-
-	.director-shell .bottom-nav-label {
-		display: block;
-	}
-
 	.director-shell .bottom-nav-icon {
 		justify-self: center;
-	}
-
-	.director-sidebar-account {
-		display: grid;
-		grid-template-columns: 38px minmax(0, 1fr);
-		align-items: center;
-		gap: 9px;
-		margin-top: 8px;
-		border-top: 1px solid var(--line);
-		padding: 14px 8px 2px;
-	}
-
-	.director-sidebar-account > span {
-		display: grid;
-		width: 38px;
-		height: 38px;
-		place-items: center;
-		border-radius: 50%;
-		background: #46504b;
-		color: var(--base-white);
-		font-size: 12px;
-	}
-
-	.director-sidebar-account > div {
-		display: flex;
-		min-width: 0;
-		flex-direction: column;
-		gap: 3px;
-	}
-
-	.director-sidebar-account strong,
-	.director-sidebar-account small {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.director-sidebar-account strong {
-		font-size: 12px;
-		font-weight: var(--font-weight-emphasis);
-	}
-
-	.director-sidebar-account small {
-		color: var(--text-muted);
-		font-size: 11px;
 	}
 
 	.director-shell .screen-stack,
@@ -1801,10 +1864,6 @@ input[type="search"]::-webkit-search-decoration {
 		line-height: 1.1;
 	}
 
-	.director-shell .direct-accounting-form-title strong {
-		display: none;
-	}
-
 	.director-shell .direct-accounting-name-field,
 	.director-shell .direct-accounting-fields .field,
 	.director-shell .direct-accounting-salary-fields .field {
@@ -1869,7 +1928,7 @@ input[type="search"]::-webkit-search-decoration {
 	}
 
 	.director-shell .direct-accounting-ledger-toolbar {
-		flex-direction: row;
+		flex-flow: row wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 14px;
@@ -1878,9 +1937,6 @@ input[type="search"]::-webkit-search-decoration {
 	}
 
 	.director-shell .direct-accounting-ledger-heading {
-		align-items: baseline;
-		justify-content: flex-start;
-		gap: 12px;
 		border: 0;
 		padding: 0;
 		white-space: nowrap;
@@ -1893,24 +1949,10 @@ input[type="search"]::-webkit-search-decoration {
 		line-height: 1.1;
 	}
 
-	.director-shell .direct-accounting-ledger-heading > span {
-		font-size: 12px;
-		font-weight: 400;
-	}
-
-	.director-shell .direct-accounting-ledger-title-mobile,
-	.director-shell .direct-accounting-ledger-columns-mobile {
-		display: none;
-	}
-
-	.director-shell .direct-accounting-ledger-title-desktop {
-		display: inline;
-	}
-
 	.director-shell .direct-accounting-list-controls {
 		width: min(100%, 454px);
 		align-items: center;
-		grid-template-columns: minmax(228px, 1fr) minmax(182px, .82fr);
+		grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
 		gap: 8px;
 	}
 
@@ -1950,7 +1992,7 @@ input[type="search"]::-webkit-search-decoration {
 
 	.director-shell .direct-accounting-ledger-columns-desktop.sale,
 	.director-shell .direct-accounting-row.sale {
-		grid-template-columns: 104px minmax(136px, .9fr) repeat(3, minmax(96px, 1fr)) 20px;
+		grid-template-columns: minmax(75px, .85fr) minmax(100px, 1.35fr) repeat(3, minmax(68px, 1fr)) 20px;
 	}
 
 	.director-shell .direct-accounting-ledger-columns-desktop.receipt,
@@ -1964,7 +2006,7 @@ input[type="search"]::-webkit-search-decoration {
 
 	.director-shell .direct-accounting-ledger-columns-desktop.salary,
 	.director-shell .direct-accounting-row.salary {
-		grid-template-columns: minmax(150px, 1.1fr) minmax(130px, 1fr) 70px minmax(96px, .8fr) minmax(96px, .8fr) 20px;
+		grid-template-columns: minmax(110px, 1.25fr) minmax(80px, 1.25fr) minmax(48px, .5fr) repeat(2, minmax(65px, 1fr)) 20px;
 	}
 
 	.director-shell .direct-accounting-ledger-columns-desktop span:nth-last-child(2),
@@ -2017,20 +2059,19 @@ input[type="search"]::-webkit-search-decoration {
 	}
 
 	.director-shell .direct-accounting-ledger-total {
-		display: flex;
-		align-items: center;
+		order: 1;
 		justify-content: flex-end;
 		gap: 34px;
 		min-height: 62px;
 		border-top: 1px solid var(--line);
+		border-radius: 0;
+		background: transparent;
 		padding: 0 54px 0 16px;
-		font-size: 13px;
 	}
 
 	.director-shell .direct-accounting-ledger-total strong {
 		font-size: 18px;
 		font-weight: var(--font-weight-emphasis);
-		font-variant-numeric: tabular-nums;
 	}
 
 	.director-shell .director-dashboard {
@@ -2430,9 +2471,23 @@ input[type="search"]::-webkit-search-decoration {
 	}
 }
 
+@media (960px <= width < 1440px) {
+	.direct-accounting-summary:not(:has(> .direct-accounting-salary-total)) {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+
+	.direct-accounting-summary:not(:has(> .direct-accounting-salary-total)) > div:nth-child(4) {
+		box-shadow: inset 0 1px 0 var(--line);
+	}
+
+	.direct-accounting-summary:not(:has(> .direct-accounting-salary-total)) > div:nth-child(5) {
+		box-shadow: inset 1px 0 0 var(--line), inset 0 1px 0 var(--line);
+	}
+}
+
 @media (min-width: 1440px) {
 	.direct-accounting-summary {
-		grid-template-columns: repeat(7, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 	}
 
 	.direct-accounting-summary > div:nth-child(n + 5) {
@@ -7998,6 +8053,10 @@ input[type="search"]::-webkit-search-decoration {
 
 	.bottom-nav button:not(.active) span {
 		display: none;
+	}
+
+	.director-shell .bottom-nav button:not(.active) .bottom-nav-label {
+		display: block;
 	}
 }
 

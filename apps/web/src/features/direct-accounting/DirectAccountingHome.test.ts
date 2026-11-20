@@ -12,7 +12,7 @@ describe("direct accounting input", () => {
 			productName: "  Икра   кеты ",
 			occurredOn: "2026-09-08",
 			quantityKg: "0,425",
-			unitPriceRubles: "1250,50",
+			unitPriceRubles: "1 250,50",
 			amountRubles: "",
 		}, "2026-09-08")).toEqual({
 			productName: "Икра кеты",
@@ -30,7 +30,7 @@ describe("direct accounting input", () => {
 			quantityKg: "1,0001",
 			unitPriceRubles: "1000",
 			amountRubles: "",
-		}, "2026-09-08")).toContain("3 знака");
+		}, "2026-09-08")).toMatchObject({ field: "quantityKg", message: expect.stringContaining("3 знака") });
 		expect(parseSaleDraft({
 			...PERIOD_FIELDS,
 			productName: "Икра",
@@ -38,7 +38,7 @@ describe("direct accounting input", () => {
 			quantityKg: "1",
 			unitPriceRubles: "1000",
 			amountRubles: "",
-		}, "2026-09-08")).toContain("будущем");
+		}, "2026-09-08")).toMatchObject({ field: "occurredOn", message: expect.stringContaining("будущем") });
 	});
 
 	it("parses a backdated receipt without a price", () => {
@@ -63,7 +63,7 @@ describe("direct accounting input", () => {
 			occurredOn: "2026-09-02",
 			quantityKg: "",
 			unitPriceRubles: "",
-			amountRubles: "1250,50",
+			amountRubles: "1\u00a0250,50",
 		}, "2026-09-08")).toEqual({
 			name: "Доставка",
 			spentOn: "2026-09-02",
@@ -78,11 +78,11 @@ describe("direct accounting input", () => {
 			occurredOn: "2026-09-01",
 			quantityKg: "",
 			unitPriceRubles: "",
-			amountRubles: "500,50",
+			amountRubles: "1\u202f500.50",
 		}, "2026-09-08")).toEqual({
 			comment: "Ивану на закупку",
 			transferredOn: "2026-09-01",
-			amountCents: 50_050,
+			amountCents: 150_050,
 		});
 	});
 
