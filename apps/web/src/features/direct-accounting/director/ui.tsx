@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import {
 	CalendarDays,
@@ -396,16 +396,13 @@ export function Back({ onClick, disabled }: { onClick: (() => void) | undefined;
 }
 export const norm = (s: string) => s.toLocaleLowerCase("ru").trim().replace(/\s+/g, " ");
 export function useNarrow(max: number) {
-	const [narrow, set] = useState(
-		() => typeof window !== "undefined" && !!window.matchMedia?.("(max-width: " + max + "px)").matches,
+	const media = useMemo(
+		() => typeof window === "undefined" ? undefined : window.matchMedia?.(`(max-width: ${max}px)`),
+		[max],
 	);
-	useEffect(() => {
-		const media = window.matchMedia?.("(max-width: " + max + "px)");
-		if (!media) return;
-		const sync = () => set(media.matches);
-		sync();
-		media.addEventListener("change", sync);
-		return () => media.removeEventListener("change", sync);
-	}, [max]);
-	return narrow;
+	const subscribe = useCallback((notify: () => void) => {
+		media?.addEventListener("change", notify);
+		return () => media?.removeEventListener("change", notify);
+	}, [media]);
+	return useSyncExternalStore(subscribe, () => media?.matches ?? false, () => false);
 }

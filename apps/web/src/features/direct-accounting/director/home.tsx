@@ -363,17 +363,17 @@ export function Home({
 }) {
 	const { today, userId } = useAccounting();
 	const query = statisticsQuery(choice, today);
-	const stats = useQuery({
+	const { data: stats, isError: statsError, refetch: reloadStats } = useQuery({
 		queryKey: ["direct-accounting", userId, "statistics", query],
 		queryFn: () => getDirectAccountingStatistics(query),
 		enabled: visible,
 	});
 	const list = useEntries(choice, visible);
 	const retry = () => {
-		void stats.refetch();
+		void reloadStats();
 		void list.refetch();
 	};
-	const summary = stats.isError ? undefined : stats.data;
+	const summary = statsError ? undefined : stats;
 	const ready = !!summary && !!list.data && !list.isError;
 	return (
 		<div className="home-body">
@@ -381,7 +381,7 @@ export function Home({
 			{summary ? (
 				<Summary s={summary.selection} end={summary.filters.dateTo} />
 			) : (
-				<RequestState error={stats.isError} retry={retry} />
+				<RequestState error={statsError} retry={retry} />
 			)}
 			{summary && !ready && <RequestState error={list.isError} retry={() => void list.refetch()} />}
 			<div className="activity" hidden={!ready}>

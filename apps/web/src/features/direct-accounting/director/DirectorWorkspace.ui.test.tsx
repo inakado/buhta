@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../../../lib/api-client";
 import { DirectorWorkspace } from "./DirectorWorkspace";
+import { Graph } from "./chart";
 import { dayKey, period, total } from "./model";
-import { journalDayKey } from "./ui";
+import { dateRange, journalDayKey } from "./ui";
 
 vi.mock("../../../lib/api-client", async (importOriginal) => ({
 	ApiClientError: (await importOriginal<typeof api>()).ApiClientError,
@@ -60,7 +61,36 @@ describe("Рабочее место директора", () => {
 		vi.mocked(api.createDirectAccountingSale).mockResolvedValue({ sale });
 		vi.mocked(api.deleteDirectAccountingSale).mockResolvedValue(undefined);
 	});
-	afterEach(() => vi.resetAllMocks());
+	afterEach(() => {
+		vi.resetAllMocks();
+		vi.unstubAllGlobals();
+	});
+
+	it("после поворота телефона листает график с первого нажатия и сохраняет выбранные ряды", () => {
+		const media = Object.assign(new EventTarget(), { matches: true });
+		vi.stubGlobal("matchMedia", () => media);
+		const graph = (dateTo: string) => (
+			<Graph entries={[]} range={{ dateFrom: "2026-01-01", dateTo }} shown journal={vi.fn()} />
+		);
+		const { rerender } = render(graph("2026-03-31"));
+		press("Денежные операции");
+		press("Затраты");
+		fireEvent.change(screen.getByLabelText("Шаг графика"), { target: { value: "day" } });
+		for (let i = 0; i < 6; i++) press("Раньше");
+		expect(screen.getByText(dateRange("2026-01-01", "2026-01-06"))).toBeTruthy();
+
+		act(() => {
+			media.matches = false;
+			media.dispatchEvent(new Event("change"));
+		});
+		expect(screen.getByText(dateRange("2026-01-01", "2026-01-28"))).toBeTruthy();
+		press("Позже");
+		expect(screen.getByText(dateRange("2026-01-29", "2026-02-28"))).toBeTruthy();
+
+		rerender(graph("2026-03-01"));
+		expect(screen.getByLabelText<HTMLSelectElement>("Шаг графика").value).toBe("week");
+		expect(screen.getByRole("button", { name: "Затраты", pressed: true })).toBeTruthy();
+	});
 
 	it("сохраняет один раз, очищает только активную форму, возвращает данные при отмене", async () => {
 		mount("ledger");

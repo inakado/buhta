@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { BarChart, Bar, CartesianGrid, ResponsiveContainer, XAxis, YAxis, Tooltip } from "recharts";
 import { ArrowRight, Check, ChevronLeft, ChevronRight, ChevronDown, ChartColumn, Table2 } from "lucide-react";
 import { offset, type Entry, type Range } from "./model";
@@ -75,29 +75,35 @@ export function Graph({
 	const [expanded, setExpanded] = useState(false),
 		[checked, setChecked] = useState(["revenue"]),
 		[table, setTable] = useState(false);
-	const [choice, setChoice] = useState<Step | null>(null),
-		[page, setPage] = useState(0);
-	const [selected, select] = useState<number | null>(null);
-
-	const days = useMemo(() => points(entries, range), [entries, range.dateFrom, range.dateTo]);
+	const { dateFrom, dateTo } = range;
+	const initial = { dateFrom, dateTo, step: null as Step | null, newer: 0, focus: null as string | null };
+	const [view, setView] = useState(initial);
+	if (view.dateFrom !== dateFrom || view.dateTo !== dateTo) setView(initial);
+	const days = useMemo(() => points(entries, { dateFrom, dateTo }), [entries, dateFrom, dateTo]);
 	const long = days.length > 31;
-	const mode = long ? choice || (days.length > 155 ? "month" : "week") : "day";
+	const mode = long ? view.step ?? (days.length > 155 ? "month" : "week") : "day";
 	const grouped = group(days, mode);
 	const active = series.filter(([k]) => checked.includes(k));
 	const limit = table ? 7 : small && active.length > 1 ? 14 : 31;
-	const end = grouped.length - Math.min(page, Math.floor((grouped.length - 1) / limit)) * limit,
+	// При повороте экрана сохраняем видимой дату, а не номер страницы прежней ширины.
+	const page = Math.floor(Math.min(view.newer, Math.max(0, grouped.length - 1)) / limit);
+	const end = grouped.length - page * limit,
 		start = Math.max(0, end - limit);
 	const data = grouped.slice(start, end);
+	const index = data.findIndex((point) => point.from === view.focus);
+	const selected = index < 0 ? null : index;
+	function select(position: number | null) {
+		const focus = position === null ? null : data[position]?.from ?? null;
+		setView((current) => (current.focus === focus ? current : { ...current, focus }));
+	}
+	function showPage(number: number, step = view.step) {
+		setView({ dateFrom, dateTo, step, newer: number * limit, focus: null });
+	}
 	const visible = shown && (expanded || !small);
 	const single = data.length === 1;
 	const peak = Math.max(0, ...data.flatMap((r) => active.map(([k]) => r[k])));
 	const showPages = grouped.length > limit;
 	const axisWidth = small ? (peak >= 1e8 ? 74 : 59) : 74;
-	useEffect(() => {
-		setPage(0);
-		select(null);
-		setChoice(null);
-	}, [range.dateFrom, range.dateTo]);
 	const gap = data.length <= 5 ? 7 : data.length <= 14 ? 3 : 1;
 	const desc = mode === "month" ? "По месяцам" : mode === "week" ? "По неделям" : "По дням";
 	function key(e: KeyboardEvent<HTMLDivElement>) {
@@ -144,8 +150,7 @@ export function Graph({
 						aria-label={table ? "График" : "Таблица"}
 						onClick={() => {
 							setTable(!table);
-							setPage(0);
-							select(null);
+							showPage(0);
 						}}
 					>
 						{table ? <ChartColumn size={16} /> : <Table2 size={16} />}
@@ -166,8 +171,7 @@ export function Graph({
 										setChecked(
 											checked.includes(k) ? checked.filter((s) => s !== k) : [...checked, k],
 										);
-										select(null);
-										setPage(0);
+										showPage(0);
 									}}
 								>
 									<i>
@@ -181,11 +185,7 @@ export function Graph({
 							<select
 								aria-label="Шаг графика"
 								value={mode}
-								onChange={(e) => {
-									setChoice(e.target.value as Step);
-									setPage(0);
-									select(null);
-								}}
+								onChange={(e) => showPage(0, e.target.value as Step)}
 							>
 								<option value="day">По дням</option>
 								<option value="week">По неделям</option>
@@ -198,10 +198,7 @@ export function Graph({
 							<button
 								aria-label="Раньше"
 								disabled={!start}
-								onClick={() => {
-									setPage(page + 1);
-									select(null);
-								}}
+								onClick={() => showPage(page + 1)}
 							>
 								<ChevronLeft size={17} />
 							</button>
@@ -209,10 +206,7 @@ export function Graph({
 							<button
 								aria-label="Позже"
 								disabled={!page}
-								onClick={() => {
-									setPage(page - 1);
-									select(null);
-								}}
+								onClick={() => showPage(page - 1)}
 							>
 								<ChevronRight size={17} />
 							</button>

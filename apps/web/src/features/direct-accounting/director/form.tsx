@@ -81,7 +81,7 @@ function Suggest({
 	const wrapped = input.length > 26 && !focused;
 	const group = kind === "expense" ? "expense" : "stock";
 	const search = useDeferredValue(input.trim());
-	const suggestions = useQuery({
+	const { data: suggestions } = useQuery({
 		queryKey: ["direct-accounting", userId, "suggestions", group, search],
 		queryFn: () => listDirectAccountingSuggestions(search, group),
 		enabled: open && kind !== "transfer" && search.length <= 120,
@@ -90,7 +90,7 @@ function Suggest({
 	const choices =
 		kind === "transfer" || search !== input.trim()
 			? []
-			: (suggestions.data?.suggestions ?? []).filter((n) => norm(n) !== norm(input)).slice(0, 4);
+			: (suggestions?.suggestions ?? []).filter((n) => norm(n) !== norm(input)).slice(0, 4);
 	const invalid = attrs("productName")["aria-invalid"];
 	useLayoutEffect(() => {
 		if (invalid) {
