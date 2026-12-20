@@ -922,13 +922,14 @@ function buildProductStatistics(
 	}
 
 	return [...rows.values()]
-		.filter((row) => row.quantityKg !== 0 || row.receivedQuantityKg !== 0 || row.balanceQuantityKg !== 0)
 		.map(({ lastUpdatedAt: _, ...row }) => ({
 			...row,
 			quantityKg: roundQuantityKg(row.quantityKg),
 			receivedQuantityKg: roundQuantityKg(row.receivedQuantityKg),
 			balanceQuantityKg: roundQuantityKg(row.balanceQuantityKg),
 		}))
+		// Остаток сравниваем с нулём в точности учёта (до грамма).
+		.filter((row) => row.quantityKg !== 0 || row.receivedQuantityKg !== 0 || row.balanceQuantityKg !== 0)
 		.sort((left, right) =>
 			right.balanceQuantityKg - left.balanceQuantityKg
 			|| right.revenueCents - left.revenueCents
@@ -963,7 +964,8 @@ function productStatisticsRow(
 }
 
 function roundQuantityKg(value: number): number {
-	return Math.round(value * 1_000) / 1_000;
+	const grams = Math.round(value * 1_000);
+	return grams === 0 ? 0 : grams / 1_000;
 }
 
 function addRevenueCents(current: number, addition: number): number {

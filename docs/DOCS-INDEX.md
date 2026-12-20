@@ -26,6 +26,7 @@
 - `docs/exec-plans/tech-debt-tracker.md` — признанный техдолг после появления кода или harness.
 - `docs/exec-plans/active/2026-05-27-v1-roadmap.md` — долгоживущая roadmap/meta-plan полной v1.
 - `docs/exec-plans/active/2026-09-08-direct-accounting.md` — draft-план независимого редактируемого прямого учета продаж, статистики Директора и безопасной очистки production-данных с сохранением аккаунтов.
+- `docs/exec-plans/completed/2026-12-20-director-ui.md` — перенос утверждённых экранов директора в web/PWA и проверка на отдельной базе.
 - `docs/exec-plans/completed/2026-09-09-direct-accounting-stock.md` — завершенная реализация прихода, вычисляемых остатков и единого журнала прямого учета.
 - `docs/exec-plans/completed/2026-09-09-direct-accounting-expenses.md` — завершенная реализация отдельного режима затрат прямого учета без влияния на выручку и остатки.
 - `docs/exec-plans/completed/2026-09-09-direct-accounting-transfers.md` — завершенная реализация отдельного режима передачи средств и компактного переключателя операций.

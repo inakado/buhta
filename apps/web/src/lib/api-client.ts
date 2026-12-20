@@ -302,8 +302,9 @@ export async function getDirectAccountingStatistics(
 
 export async function createDirectAccountingSale(
 	input: DirectAccountingSaleInput,
+	idempotencyKey?: string,
 ): Promise<DirectAccountingSaleResponse> {
-	return fetchJson<DirectAccountingSaleResponse>("/direct-accounting/sales", idempotentJsonPost(input));
+	return fetchJson<DirectAccountingSaleResponse>("/direct-accounting/sales", idempotentJsonPost(input, idempotencyKey));
 }
 
 export async function updateDirectAccountingSale(
@@ -322,8 +323,9 @@ export async function deleteDirectAccountingSale(saleId: string): Promise<void> 
 
 export async function createDirectAccountingReceipt(
 	input: DirectAccountingReceiptInput,
+	idempotencyKey?: string,
 ): Promise<DirectAccountingReceiptResponse> {
-	return fetchJson<DirectAccountingReceiptResponse>("/direct-accounting/receipts", idempotentJsonPost(input));
+	return fetchJson<DirectAccountingReceiptResponse>("/direct-accounting/receipts", idempotentJsonPost(input, idempotencyKey));
 }
 
 export async function updateDirectAccountingReceipt(
@@ -342,8 +344,9 @@ export async function deleteDirectAccountingReceipt(receiptId: string): Promise<
 
 export async function createDirectAccountingExpense(
 	input: DirectAccountingExpenseInput,
+	idempotencyKey?: string,
 ): Promise<DirectAccountingExpenseResponse> {
-	return fetchJson<DirectAccountingExpenseResponse>("/direct-accounting/expenses", idempotentJsonPost(input));
+	return fetchJson<DirectAccountingExpenseResponse>("/direct-accounting/expenses", idempotentJsonPost(input, idempotencyKey));
 }
 
 export async function updateDirectAccountingExpense(
@@ -362,8 +365,9 @@ export async function deleteDirectAccountingExpense(expenseId: string): Promise<
 
 export async function createDirectAccountingTransfer(
 	input: DirectAccountingTransferInput,
+	idempotencyKey?: string,
 ): Promise<DirectAccountingTransferResponse> {
-	return fetchJson<DirectAccountingTransferResponse>("/direct-accounting/transfers", idempotentJsonPost(input));
+	return fetchJson<DirectAccountingTransferResponse>("/direct-accounting/transfers", idempotentJsonPost(input, idempotencyKey));
 }
 
 export async function updateDirectAccountingTransfer(
@@ -699,17 +703,17 @@ export async function cancelDistributorSale(
 	});
 }
 
-function idempotentJsonPost(input: unknown): RequestInit {
+function idempotentJsonPost(input: unknown, key = createIdempotencyKey()): RequestInit {
 	return {
 		method: "POST",
 		headers: {
-			"Idempotency-Key": createIdempotencyKey(),
+			"Idempotency-Key": key,
 		},
 		body: JSON.stringify(input),
 	};
 }
 
-function createIdempotencyKey(): string {
+export function createIdempotencyKey(): string {
 	if (globalThis.crypto?.randomUUID) {
 		return globalThis.crypto.randomUUID();
 	}

@@ -3,14 +3,14 @@
 import { Settings, type LucideIcon } from "lucide-react";
 import { CatalogHome } from "../features/catalog/CatalogHome";
 import { DirectorAccountButton } from "../features/account/AccountMoreSection";
-import { DirectAccountingDashboard, DirectorAnalyticsHome, type DirectorPeriodSelection } from "../features/analytics/DirectorAnalyticsHome";
+import { DirectorAnalyticsHome, type DirectorPeriodSelection } from "../features/analytics/DirectorAnalyticsHome";
 import { ClientsHome } from "../features/clients/ClientsHome";
 import { CourierBalanceHome } from "../features/courier/CourierBalanceHome";
 import { CourierLoadHome } from "../features/courier/CourierLoadHome";
 import { CourierSaleHome } from "../features/courier/CourierSaleHome";
 import { CourierUnloadHome } from "../features/courier/CourierUnloadHome";
 import { DistributorInventoryHome } from "../features/distributor/DistributorInventoryHome";
-import { DirectAccountingHome } from "../features/direct-accounting/DirectAccountingHome";
+import { DirectorWorkspace } from "../features/direct-accounting/director/DirectorWorkspace";
 import { NotificationsHome } from "../features/notifications/NotificationsHome";
 import { RoleOnboardingHome } from "../features/onboarding/RoleOnboardingHome";
 import { OperationHistoryHome } from "../features/operations/OperationHistoryHome";
@@ -71,9 +71,16 @@ export function RoleHomeRouter({
 				</section>
 			);
 		}
-		return activeTab === "home"
-			? <DirectAccountingDashboard accountAction={accountAction} onOpenAllOperations={() => onTabChange("direct-accounting")} />
-			: <DirectAccountingHome accountAction={accountAction} online={online} />;
+		return (
+			<DirectorWorkspace
+				key={actor.userId}
+				userId={actor.userId}
+				online={online}
+				tools={accountAction}
+				tab={activeTab === "home" ? "home" : "ledger"}
+				setTab={(tab) => onTabChange(tab === "home" ? "home" : "direct-accounting")}
+			/>
+		);
 	}
 
 	if (actor.role === "director" && activeTab === "more") {

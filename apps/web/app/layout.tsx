@@ -12,16 +12,14 @@ export const metadata: Metadata = {
 		statusBarStyle: "default",
 	},
 	icons: {
-		icon: [
-			{ url: "/icon.svg", type: "image/svg+xml" },
-			{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-			{ url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
-		],
-		apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+		// Next.js отдельно добавляет favicon.ico с хешем сборки.
+		icon: [{ url: "/icon.svg?v=whale", type: "image/svg+xml", sizes: "any" }],
+		apple: [{ url: "/apple-touch-icon.png?v=whale", sizes: "180x180", type: "image/png" }],
 	},
 };
 
 export const viewport: Viewport = {
+	themeColor: "#186598",
 	width: "device-width",
 	initialScale: 1,
 	maximumScale: 1,

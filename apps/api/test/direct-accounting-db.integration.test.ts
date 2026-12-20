@@ -52,6 +52,27 @@ describe("DirectAccountingService real Postgres integration", () => {
 
 	afterEach(cleanup);
 
+	it("keeps zero balances only with period activity and preserves a one gram discrepancy", async () => {
+		const productName = `${prefix} Дробные кг`;
+		const first = "2000-02-01";
+		const next = "2000-02-02";
+		await service.createReceipt(actor, { productName, receivedOn: first, quantityKg: 0.3 }, "stock-in");
+		for (const quantityKg of [0.1, 0.2]) {
+			await service.createSale(actor, {
+				productName, soldOn: first, quantityKg, unitPriceCents: 12300,
+			}, `stock-out-${quantityKg}`);
+		}
+		const rows = async (day: string) =>
+			(await service.getStatistics({ dateFrom: day, dateTo: day })).byProduct
+				.filter((row) => row.productName === productName);
+		expect(await rows(next)).toEqual([]);
+		expect(await rows(first)).toEqual([expect.objectContaining({ quantityKg: 0.3, balanceQuantityKg: 0 })]);
+		await service.createSale(actor, {
+			productName, soldOn: first, quantityKg: 0.001, unitPriceCents: 12300,
+		}, "stock-out-gram");
+		expect(await rows(next)).toEqual([expect.objectContaining({ balanceQuantityKg: -0.001 })]);
+	});
+
 	it("creates, edits and soft-deletes a sale with before/after audit", async () => {
 		const created = await service.createSale(actor, {
 			productName: `${prefix} Икра`, soldOn: "2026-09-01", quantityKg: 2.5, unitPriceCents: 100_000,

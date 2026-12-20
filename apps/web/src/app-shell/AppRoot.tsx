@@ -35,6 +35,7 @@ function completeLocalSignOut(client: QueryClient) {
 	void client.cancelQueries();
 	client.setQueryData(["current-actor"], signedOutState);
 	client.removeQueries({ queryKey: ["users"] });
+	client.removeQueries({ queryKey: ["direct-accounting"] });
 }
 
 function createAppQueryClient() {
@@ -136,6 +137,35 @@ function AppShell({ actor }: { actor: CurrentActor }) {
 		return () => window.clearTimeout(timeoutId);
 	}, [successNotice]);
 
+	const workspace = (
+		<>
+			<RoleHomeRouter
+				actor={actor}
+				activeTab={activeTab}
+				directorAnalyticsPeriodSelection={directorAnalyticsPeriodSelection}
+				logout={handleLogout}
+				logoutPending={logoutPending}
+				online={online}
+				onStatusSuccess={showSuccess}
+				onDirectorAnalyticsPeriodSelectionChange={setDirectorAnalyticsPeriodSelection}
+				onTabChange={setActiveTab}
+			/>
+			{successNotice ? (
+				<output className="success-notice" aria-live="polite">
+					<Check aria-hidden size={17} />
+					{successNotice.message}
+				</output>
+			) : null}
+		</>
+	);
+	if (
+		actor.role === "director"
+		&& actor.permissions.includes("direct_accounting.manage")
+		&& (activeTab === "home" || activeTab === "direct-accounting")
+	) {
+		return workspace;
+	}
+
 	return (
 		<main className="app-page">
 			<div className={actor.role === "director" ? "mobile-shell director-shell" : "mobile-shell"}>
@@ -145,24 +175,7 @@ function AppShell({ actor }: { actor: CurrentActor }) {
 						Нет сети: операции записи недоступны
 					</div>
 				)}
-
-					<RoleHomeRouter
-						actor={actor}
-						activeTab={activeTab}
-						directorAnalyticsPeriodSelection={directorAnalyticsPeriodSelection}
-						logout={handleLogout}
-						logoutPending={logoutPending}
-						online={online}
-						onStatusSuccess={showSuccess}
-						onDirectorAnalyticsPeriodSelectionChange={setDirectorAnalyticsPeriodSelection}
-						onTabChange={setActiveTab}
-				/>
-				{successNotice ? (
-					<output className="success-notice" aria-live="polite">
-						<Check aria-hidden size={17} />
-						{successNotice.message}
-					</output>
-				) : null}
+				{workspace}
 				<BottomNav activeTab={activeTab} onTabChange={setActiveTab} actor={actor} />
 			</div>
 		</main>
@@ -306,7 +319,10 @@ function LoadingScreen() {
 	return (
 		<main className="app-page loading-page">
 			<div className="mobile-shell centered-shell loading-shell">
-				<Image className="loading-logo" src="/loader-pearl-cove.svg" alt="" aria-hidden width={96} height={96} priority />
+				<picture>
+					<source media="(prefers-reduced-motion: reduce)" srcSet="/whale.svg" />
+					<Image className="loading-logo" src="/loader-whale.svg" alt="" aria-hidden width={140} height={112} priority />
+				</picture>
 			</div>
 		</main>
 	);

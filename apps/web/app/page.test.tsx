@@ -570,7 +570,10 @@ describe("HomePage", () => {
 		render(<HomePage />);
 		const loader = document.querySelector<HTMLImageElement>(".loading-logo");
 		expect(loader).toBeTruthy();
-		expect(loader?.getAttribute("src")).toBe("/loader-pearl-cove.svg");
+		expect(loader?.getAttribute("src")).toBe("/loader-whale.svg");
+		const still = loader?.closest("picture")?.querySelector("source");
+		expect(still?.media).toBe("(prefers-reduced-motion: reduce)");
+		expect(still?.srcset).toBe("/whale.svg");
 	});
 
 	it("keeps PWA installability basics stable", () => {
@@ -581,27 +584,20 @@ describe("HomePage", () => {
 		expect(pwaManifest.start_url).toBe("/");
 		expect(pwaManifest.display).toBe("standalone");
 		expect(pwaManifest.background_color).toBe("#FFFFFF");
-		expect(pwaManifest.theme_color).toBe("#4AB855");
-		expect(pwaManifest.icons).toEqual([
-			{
-				src: "/icon.svg",
-				sizes: "any",
-				type: "image/svg+xml",
-				purpose: "maskable",
-			},
-			{
-				src: "/icons/icon-192.png",
-				sizes: "192x192",
-				type: "image/png",
-				purpose: "maskable",
-			},
-			{
-				src: "/icons/icon-512.png",
-				sizes: "512x512",
-				type: "image/png",
-				purpose: "maskable",
-			},
-		]);
+		expect(pwaManifest.theme_color).toBe("#186598");
+		expect(pwaManifest.icons).toContainEqual({
+			src: "/icon.svg?v=whale", sizes: "any", type: "image/svg+xml", purpose: "maskable",
+		});
+		for (const size of [192, 512]) {
+			for (const purpose of ["any", "maskable"]) {
+				expect(pwaManifest.icons).toContainEqual({
+					src: `/icons/icon-${size}.png?v=whale`,
+					sizes: `${size}x${size}`,
+					type: "image/png",
+					purpose,
+				});
+			}
+		}
 	});
 
 	it("moves an authenticated admin to the login form after logout", async () => {

@@ -8,26 +8,22 @@ export default function manifest(): MetadataRoute.Manifest {
 		start_url: "/",
 		display: "standalone",
 		background_color: "#FFFFFF",
-		theme_color: "#4AB855",
+		theme_color: "#186598",
 		icons: [
 			{
-				src: "/icon.svg",
+				src: "/icon.svg?v=whale",
 				sizes: "any",
 				type: "image/svg+xml",
 				purpose: "maskable",
 			},
-			{
-				src: "/icons/icon-192.png",
-				sizes: "192x192",
-				type: "image/png",
-				purpose: "maskable",
-			},
-			{
-				src: "/icons/icon-512.png",
-				sizes: "512x512",
-				type: "image/png",
-				purpose: "maskable",
-			},
+			...[192, 512].flatMap((size) => {
+				const icon = {
+					src: `/icons/icon-${size}.png?v=whale`,
+					sizes: `${size}x${size}`,
+					type: "image/png",
+				};
+				return [{ ...icon, purpose: "any" as const }, { ...icon, purpose: "maskable" as const }];
+			}),
 		],
 	};
 }

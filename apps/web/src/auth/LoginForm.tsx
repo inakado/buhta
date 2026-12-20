@@ -1,8 +1,8 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FormEvent, useState } from "react";
-import { Eye, EyeOff, LockKeyhole, LogIn, UserRound } from "lucide-react";
+import { type FormEvent, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { signIn } from "../lib/api-client";
 
 export function LoginForm() {
@@ -12,6 +12,7 @@ export function LoginForm() {
 	const [showPassword, setShowPassword] = useState(false);
 	const mutation = useMutation({
 		mutationFn: signIn,
+		networkMode: "always",
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: ["current-actor"] });
 		},
@@ -19,58 +20,70 @@ export function LoginForm() {
 
 	function handleSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
-		mutation.mutate({ login, password });
+		if (!mutation.isPending) mutation.mutate({ login, password });
 	}
 
 	return (
 		<main className="login-page">
 			<section className="login-panel" aria-label="Вход в Бухта CRM">
-				<p className="eyebrow">Бухта CRM</p>
-
-				<form className="form-stack" onSubmit={handleSubmit}>
-					<label className="field">
-						<span>Логин</span>
-						<div className="input-shell">
-							<UserRound aria-hidden size={18} />
+				<h1>
+					<span className="login-bay" aria-hidden="true" />
+					Бухта
+				</h1>
+				<form
+					onSubmit={handleSubmit}
+					onChange={() => {
+						if (mutation.isError) mutation.reset();
+					}}
+					aria-busy={mutation.isPending}
+				>
+					<div>
+						<label htmlFor="login-username">Логин</label>
+						<div className="login-control">
 							<input
+								id="login-username"
 								autoComplete="username"
+								autoCapitalize="none"
+								spellCheck={false}
+								enterKeyHint="next"
 								name="username"
 								onChange={(event) => setLogin(event.target.value)}
+								readOnly={mutation.isPending}
 								required
 								type="text"
 								value={login}
 							/>
 						</div>
-					</label>
-
-					<label className="field">
-						<span>Пароль</span>
-						<div className="input-shell">
-							<LockKeyhole aria-hidden size={18} />
+					</div>
+					<div>
+						<label htmlFor="login-password">Пароль</label>
+						<div className="login-control">
 							<input
+								id="login-password"
 								autoComplete="current-password"
+								autoCapitalize="none"
+								spellCheck={false}
+								enterKeyHint="go"
 								name="password"
 								onChange={(event) => setPassword(event.target.value)}
+								readOnly={mutation.isPending}
 								required
 								type={showPassword ? "text" : "password"}
 								value={password}
 							/>
 							<button
 								aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"}
-								className="password-toggle"
+								aria-controls="login-password"
 								onClick={() => setShowPassword((value) => !value)}
 								type="button"
 							>
 								{showPassword ? <EyeOff aria-hidden size={18} /> : <Eye aria-hidden size={18} />}
 							</button>
 						</div>
-					</label>
-
-					{mutation.isError ? <p className="form-error">{mutation.error.message}</p> : null}
-
-					<button className="primary-button" disabled={mutation.isPending} type="submit">
-						<LogIn aria-hidden size={18} />
-						{mutation.isPending ? "Входим" : "Войти"}
+					</div>
+					{mutation.isError && <p role="alert">{mutation.error.message}</p>}
+					<button className="login-submit" disabled={mutation.isPending} type="submit">
+						{mutation.isPending ? "Входим…" : "Войти"}
 					</button>
 				</form>
 			</section>
