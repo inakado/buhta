@@ -11,11 +11,11 @@ import {
 import { Bell, Box, Check, ClipboardList, Factory, Gauge, History, LayoutDashboard, MoreHorizontal, NotebookPen, ReceiptText, Truck, Users, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { preload } from "react-dom";
-import { LoginForm } from "../auth/LoginForm";
 import { getCurrentActor, isUnauthorizedError, listNotifications, signOut, type CurrentActor } from "../lib/api-client";
 import type { DirectorPeriodSelection } from "../features/analytics/DirectorAnalyticsHome";
 import { useOnlineStatus } from "./useOnlineStatus";
 
+const LoginForm = lazy(() => import("../auth/LoginForm").then((mod) => ({ default: mod.LoginForm })));
 const RoleHomeRouter = lazy(() => import("./RoleHomeRouter").then((mod) => ({ default: mod.RoleHomeRouter })));
 
 const signedOutState = { authenticated: false, actor: null };
@@ -95,13 +95,13 @@ function AppContent() {
 		return <LoadingScreen />;
 	}
 
-	if (!currentActor?.authenticated || !currentActor.actor) {
-		return <LoginForm />;
-	}
-
 	return (
 		<Suspense fallback={<LoadingScreen />}>
-			<AppShell actor={currentActor.actor} />
+			{currentActor?.authenticated && currentActor.actor ? (
+				<AppShell actor={currentActor.actor} />
+			) : (
+				<LoginForm />
+			)}
 		</Suspense>
 	);
 }
@@ -329,14 +329,12 @@ function LoadingScreen() {
 	preload("/loader-whale.svg", { as: "image", media: "(prefers-reduced-motion: no-preference)" });
 	preload("/whale.svg", { as: "image", media: "(prefers-reduced-motion: reduce)" });
 	return (
-		<main className="app-page loading-page">
-			<div className="mobile-shell centered-shell loading-shell">
-				<span className="loading-logo" aria-hidden="true" />
-				<p className="loading-name" role="status">
-					Бухта<span className="sr-only"> загружается</span>
-				</p>
-				<a className="loading-retry" href="/?reload=1">Попробовать снова</a>
-			</div>
+		<main className="loading-page">
+			<span className="loading-logo" aria-hidden="true" />
+			<p className="loading-name" role="status">
+				Бухта<span className="sr-only"> загружается</span>
+			</p>
+			<a className="loading-retry" href="/?reload=1">Попробовать снова</a>
 		</main>
 	);
 }

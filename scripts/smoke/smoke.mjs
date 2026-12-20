@@ -11,5 +11,12 @@ for (const [name, url] of checks) {
 	if (!response.ok) {
 		throw new Error(`${name} failed: ${response.status} ${response.statusText}`);
 	}
+	if (url === webBaseUrl) {
+		const html = await response.text();
+		const head = html.split("</head>")[0];
+		if (!/<style[^>]*>[^<]*\.loading-page\s*\{/.test(head) || /<link[^>]+rel="stylesheet"/.test(head)) {
+			throw new Error("PWA startup requires inline styles without a blocking stylesheet");
+		}
+	}
 	console.log(`${name} ok`);
 }

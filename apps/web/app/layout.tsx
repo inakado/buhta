@@ -1,4 +1,4 @@
-import "./globals.css";
+import { startupStyles } from "./startup-styles";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
@@ -35,6 +35,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
 	return (
 		<html lang="ru">
+			<head><style>{startupStyles}</style></head>
 			<body>
 				{children}
 				{/* WebKit может приостановить CSS-анимации до загрузки внешних скриптов. */}

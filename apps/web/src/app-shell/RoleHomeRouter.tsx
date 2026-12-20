@@ -1,5 +1,7 @@
 "use client";
 
+import "../../app/globals.css";
+
 import { Settings, type LucideIcon } from "lucide-react";
 import { CatalogHome } from "../features/catalog/CatalogHome";
 import { DirectorAccountButton } from "../features/account/AccountMoreSection";

@@ -1,5 +1,7 @@
 "use client";
 
+import "../../app/globals.css";
+
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
