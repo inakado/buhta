@@ -3,6 +3,7 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@buhta/shared";
+import { metadata } from "./layout";
 import manifest from "./manifest";
 import HomePage from "./page";
 import { RoleHomeRouter } from "../src/app-shell/RoleHomeRouter";
@@ -568,12 +569,13 @@ describe("HomePage", () => {
 
 	it("renders the CRM app entry", () => {
 		render(<HomePage />);
-		const loader = document.querySelector<HTMLImageElement>(".loading-logo");
-		expect(loader).toBeTruthy();
-		expect(loader?.getAttribute("src")).toBe("/loader-whale.svg");
-		const still = loader?.closest("picture")?.querySelector("source");
-		expect(still?.media).toBe("(prefers-reduced-motion: reduce)");
-		expect(still?.srcset).toBe("/whale.svg");
+		expect(screen.getByRole("status").textContent).toContain("Бухта");
+		expect(screen.getByRole("link", { name: "Попробовать снова" }).getAttribute("href")).toBe("/?reload=1");
+		expect(document.querySelector(".loading-logo")?.getAttribute("aria-hidden")).toBe("true");
+		for (const [motion, file] of [["reduce", "whale"], ["no-preference", "loader-whale"]]) {
+			const preload = document.querySelector(`link[rel="preload"][href="/${file}.svg"]`);
+			expect(preload?.getAttribute("media")).toBe(`(prefers-reduced-motion: ${motion})`);
+		}
 	});
 
 	it("keeps PWA installability basics stable", () => {
@@ -581,10 +583,20 @@ describe("HomePage", () => {
 
 		expect(pwaManifest.name).toBe("Бухта CRM");
 		expect(pwaManifest.short_name).toBe("Бухта");
-		expect(pwaManifest.start_url).toBe("/");
+		expect(pwaManifest.id).toBe("/");
+		expect(pwaManifest.scope).toBe("/");
+		expect(pwaManifest.start_url).toBe("/?source=homescreen");
 		expect(pwaManifest.display).toBe("standalone");
 		expect(pwaManifest.background_color).toBe("#FFFFFF");
 		expect(pwaManifest.theme_color).toBe("#186598");
+		expect(pwaManifest.icons?.[0]?.type).toBe("image/png");
+		expect(metadata.other?.["apple-mobile-web-app-capable"]).toBe("yes");
+		expect(metadata.icons).toMatchObject({
+			apple: [{ url: "/apple-touch-icon-180x180.png", sizes: "180x180", type: "image/png" }],
+			icon: expect.arrayContaining([192, 512].map((size) => ({
+				url: `/icons/icon-${size}.png?v=whale`, sizes: `${size}x${size}`, type: "image/png",
+			}))),
+		});
 		expect(pwaManifest.icons).toContainEqual({
 			src: "/icon.svg?v=whale", sizes: "any", type: "image/svg+xml", purpose: "maskable",
 		});

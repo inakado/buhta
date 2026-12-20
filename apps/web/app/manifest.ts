@@ -5,17 +5,13 @@ export default function manifest(): MetadataRoute.Manifest {
 		name: "Бухта CRM",
 		short_name: "Бухта",
 		description: "Внутренняя CRM для учета продукции, продаж и наличных.",
-		start_url: "/",
+		id: "/",
+		scope: "/",
+		start_url: "/?source=homescreen",
 		display: "standalone",
 		background_color: "#FFFFFF",
 		theme_color: "#186598",
 		icons: [
-			{
-				src: "/icon.svg?v=whale",
-				sizes: "any",
-				type: "image/svg+xml",
-				purpose: "maskable",
-			},
 			...[192, 512].flatMap((size) => {
 				const icon = {
 					src: `/icons/icon-${size}.png?v=whale`,
@@ -24,6 +20,12 @@ export default function manifest(): MetadataRoute.Manifest {
 				};
 				return [{ ...icon, purpose: "any" as const }, { ...icon, purpose: "maskable" as const }];
 			}),
+			{
+				src: "/icon.svg?v=whale",
+				sizes: "any",
+				type: "image/svg+xml",
+				purpose: "maskable",
+			},
 		],
 	};
 }

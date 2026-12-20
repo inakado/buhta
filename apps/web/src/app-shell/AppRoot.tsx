@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import {
 	MutationCache,
 	QueryCache,
@@ -10,12 +9,14 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { Bell, Box, Check, ClipboardList, Factory, Gauge, History, LayoutDashboard, MoreHorizontal, NotebookPen, ReceiptText, Truck, Users, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { preload } from "react-dom";
 import { LoginForm } from "../auth/LoginForm";
 import { getCurrentActor, isUnauthorizedError, listNotifications, signOut, type CurrentActor } from "../lib/api-client";
 import type { DirectorPeriodSelection } from "../features/analytics/DirectorAnalyticsHome";
-import { RoleHomeRouter } from "./RoleHomeRouter";
 import { useOnlineStatus } from "./useOnlineStatus";
+
+const RoleHomeRouter = lazy(() => import("./RoleHomeRouter").then((mod) => ({ default: mod.RoleHomeRouter })));
 
 const signedOutState = { authenticated: false, actor: null };
 
@@ -66,6 +67,11 @@ function createAppQueryClient() {
 }
 
 export function AppRoot() {
+	preload("/apple-touch-icon-180x180.png", {
+		as: "image",
+		type: "image/png",
+		media: "(pointer: coarse) and (display-mode: browser)",
+	});
 	const [client] = useState(createAppQueryClient);
 
 	return (
@@ -93,7 +99,11 @@ function AppContent() {
 		return <LoginForm />;
 	}
 
-	return <AppShell actor={currentActor.actor} />;
+	return (
+		<Suspense fallback={<LoadingScreen />}>
+			<AppShell actor={currentActor.actor} />
+		</Suspense>
+	);
 }
 
 function AppShell({ actor }: { actor: CurrentActor }) {
@@ -316,13 +326,16 @@ function BottomNav({
 }
 
 function LoadingScreen() {
+	preload("/loader-whale.svg", { as: "image", media: "(prefers-reduced-motion: no-preference)" });
+	preload("/whale.svg", { as: "image", media: "(prefers-reduced-motion: reduce)" });
 	return (
 		<main className="app-page loading-page">
 			<div className="mobile-shell centered-shell loading-shell">
-				<picture>
-					<source media="(prefers-reduced-motion: reduce)" srcSet="/whale.svg" />
-					<Image className="loading-logo" src="/loader-whale.svg" alt="" aria-hidden width={140} height={112} priority />
-				</picture>
+				<span className="loading-logo" aria-hidden="true" />
+				<p className="loading-name" role="status">
+					Бухта<span className="sr-only"> загружается</span>
+				</p>
+				<a className="loading-retry" href="/?reload=1">Попробовать снова</a>
 			</div>
 		</main>
 	);

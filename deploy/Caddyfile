@@ -1,6 +1,9 @@
 {$BUHTA_DOMAIN} {
 	encode gzip zstd
 
+	# Перепроверять HTML при старте PWA. Файлы с хешами остаются в кеше.
+	header / >Cache-Control "no-cache, must-revalidate"
+
 	@api path /api/* /health /account/password /analytics* /auth/me /catalog* /clients* /courier* /direct-accounting* /distributor* /notifications* /operations* /production* /users*
 	reverse_proxy @api api:3000
 

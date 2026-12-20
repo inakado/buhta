@@ -11,10 +11,15 @@ export const metadata: Metadata = {
 		title: "Бухта",
 		statusBarStyle: "default",
 	},
+	other: { "apple-mobile-web-app-capable": "yes" },
 	icons: {
 		// Next.js отдельно добавляет favicon.ico с хешем сборки.
-		icon: [{ url: "/icon.svg?v=whale", type: "image/svg+xml", sizes: "any" }],
-		apple: [{ url: "/apple-touch-icon.png?v=whale", sizes: "180x180", type: "image/png" }],
+		icon: [
+			{ url: "/icons/icon-192.png?v=whale", sizes: "192x192", type: "image/png" },
+			{ url: "/icons/icon-512.png?v=whale", sizes: "512x512", type: "image/png" },
+			{ url: "/icon.svg?v=whale", type: "image/svg+xml", sizes: "any" },
+		],
+		apple: [{ url: "/apple-touch-icon-180x180.png", sizes: "180x180", type: "image/png" }],
 	},
 };
 
@@ -30,7 +35,13 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
 	return (
 		<html lang="ru">
-			<body>{children}</body>
+			<body>
+				{children}
+				{/* WebKit может приостановить CSS-анимации до загрузки внешних скриптов. */}
+				<script>{`setTimeout(() => {
+					document.querySelector(".loading-retry")?.getAnimations?.().forEach(animation => animation.finish());
+				}, 9000);`}</script>
+			</body>
 		</html>
 	);
 }
