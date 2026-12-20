@@ -12,6 +12,9 @@ for (const [name, url] of checks) {
 		throw new Error(`${name} failed: ${response.status} ${response.statusText}`);
 	}
 	if (url === webBaseUrl) {
+		if (/(?:^|,)\s*h3(?:-\d+)?\s*=/i.test(response.headers.get("alt-svc") ?? "")) {
+			throw new Error("HTTP/3 advertised but production only publishes TCP port 443");
+		}
 		const html = await response.text();
 		const head = html.split("</head>")[0];
 		if (!/<style[^>]*>[^<]*\.loading-page\s*\{/.test(head) || /<link[^>]+rel="stylesheet"/.test(head)) {

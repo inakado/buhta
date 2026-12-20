@@ -1,5 +1,15 @@
+{
+	servers {
+		# В Compose опубликован только TCP 443.
+		protocols h1 h2
+	}
+}
+
 {$BUHTA_DOMAIN} {
 	encode gzip zstd
+
+	# Сбросить прежнее объявление HTTP/3 в кеше клиентов.
+	header Alt-Svc clear
 
 	# Перепроверять HTML при старте PWA. Файлы с хешами остаются в кеше.
 	header / >Cache-Control "no-cache, must-revalidate"
